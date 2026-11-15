@@ -1,0 +1,18 @@
+build/
+__pycache__/
+*.pyc
+*.log
+
+# Your box's dumps and captures: they contain its unique ID, and stock firmware
+# is someone else's copyrighted code.
+stock_flash.bin
+stock_option_bytes.bin
+raw_flash_run.cfg
+readback.bin
+*.bin
+captures/
+a.txt
+b.txt
+
+# Personal photos of the car, the head unit and the box
+img/
