@@ -8,6 +8,11 @@ added without touching the rest.
 
 **It runs in one real car.** Everything marked working below was checked there. It has not been tested on any other car or head unit.
 
+> **Built with AI.** The code, tests, tools and documentation were written with
+> [Claude Code](https://claude.com/claude-code), using the Claude models Opus 5.5 and Fable 5.2, directed by the project's owner, who did all the
+> work on the real car and box and decided what to build. Every feature marked working was checked in the car, but read the code before you
+> trust it with yours.
+
 ## Status
 
 Head unit setting: **RZC → Opel → Astra H → 2008-2010**. Serial format: [Raise, `2E` frames](docs/03-head-unit-protocols.md).
@@ -34,7 +39,7 @@ What's next: **[docs/08-future-improvements.md](docs/08-future-improvements.md)*
 
 | What | Result |
 |---|---|
-| Portable logic, under ASan and UBSan | 123 host tests pass |
+| Portable logic, under ASan and UBSan | 125 host tests pass |
 | Python tools | 70 tests pass |
 | Arduino programmer, against a simulated chip | 26 end-to-end tests pass |
 | STM32 port | Runs on the real chip. Its receive and timing code can only be tested there |
@@ -68,23 +73,106 @@ firmware/
   boards/hiworld_op01/  pin map and options for this box
 tests/                  host tests
 tools/                  flashing helpers, live monitors, decoders, OpenOCD scripts
-captures/               recordings from the real box and car
-img/                    board photos and head unit log photos
 ```
 
-## Building
+The docs mention `captures/` (CAN and serial recordings) and `img/` (photos). They are kept out of the repository, so those links only work
+on the owner's copy.
+
+## Build and flash, step by step
+
+This is for a box that already runs this firmware, or whose stock firmware is already erased with read protection off. **Starting from a
+stock box? Read [04-programming.md](docs/04-programming.md) first:** erasing the stock firmware is permanent.
+
+### 1. Install the tools
+
+| Tool | Get it from |
+|---|---|
+| ARM compiler, `make`, `gcc` | Linux, or WSL's Ubuntu on Windows: `sudo apt install gcc-arm-none-eabi make gcc` |
+| OpenOCD 0.12 or later | [xPack OpenOCD](https://github.com/xpack-dev-tools/openocd-xpack/releases). Put its `bin` folder on your `PATH` |
+| Python 3 | [python.org](https://www.python.org/downloads/). On Windows the command is `py`, elsewhere `python3` |
+| ST-Link V2 | Any clone works. On Windows it may need its USB driver, from [Zadig](https://zadig.akeo.ie/) |
+
+### 2. Choose your settings
+
+Open [`firmware/boards/hiworld_op01/board.h`](firmware/boards/hiworld_op01/board.h):
+
+| Setting | What it does |
+|---|---|
+| `BOARD_DISPLAY_TEXT "GopheRAS"` | Startup message on the car's display, up to 8 characters, sent once at each key-on. Delete the line to send nothing |
+| `BOARD_HU_TEMP_IS_COOLANT` | The head unit's outside temperature shows the engine temperature. Delete the line for the real outside temperature |
+
+### 3. Build
+
+From the project folder (in WSL on Windows):
 
 ```sh
-make test          # portable logic; needs gcc
-make check-port    # type-check and link-check the port; needs gcc
-make test-swd      # Uno programmer against a simulated chip; needs gcc and python3
-make               # all firmware; needs arm-none-eabi-gcc
-make size
-py tools/test_tools.py
+make test       # optional: runs the tests on your PC
+make firmware   # builds build/hiworld_op01/canbox.bin
 ```
 
-To change the display text or features, edit [`board.h`](firmware/boards/hiworld_op01/board.h), then flash as in
-[04-programming.md](docs/04-programming.md).
+The end of the output shows the size, about 8 KB.
+
+### 4. Connect the ST-Link
+
+Use one power source, **never both**:
+
+| Where | Wires from ST-Link to the box's pads | Power |
+|---|---|---|
+| On the desk | GND, SWCLK to CLK, SWDIO to SWD, **3.3V** | From the ST-Link. **No 12 V** |
+| In the car | GND, SWCLK to CLK, SWDIO to SWD. **No 3.3V wire** | From the car, key on |
+
+Pad positions and photos of the board: [01-hardware.md](docs/01-hardware.md).
+
+**The chip must be awake.** With no CAN traffic it sleeps after 60 seconds and stops answering. On the desk, plug in the ST-Link's USB just
+before you flash, and flash within a minute.
+
+### 5. Flash
+
+The usual OpenOCD flash command fails on this clone chip, so a script writes the flash directly:
+
+```sh
+py tools/make_raw_flash.py build/hiworld_op01/canbox.bin raw_flash_run.cfg
+openocd -f tools/openocd/interface.cfg -f raw_flash_run.cfg
+```
+
+It should print `Programming ... bytes` and `Done`. `Error: init mode failed (unable to connect to the target)` means the chip is asleep or
+unpowered: replug the USB and try again.
+
+### 6. Check and restart
+
+Read the flash back, replacing `7816` with the size of your `canbox.bin` in bytes. The two `mww` commands restart the box:
+
+```sh
+openocd -f tools/openocd/interface.cfg -c init -c "catch {halt}" -c "dump_image readback.bin 0x08000000 7816" -c "mww 0xE000EDF0 0xA05F0000" -c "mww 0xE000ED0C 0x05FA0004" -c shutdown
+```
+
+Compare the two files. The hashes must be identical:
+
+On Linux or WSL:
+
+```sh
+sha256sum readback.bin build/hiworld_op01/canbox.bin
+```
+
+On Windows:
+
+```bat
+certutil -hashfile readback.bin SHA256
+certutil -hashfile build\hiworld_op01\canbox.bin SHA256
+```
+
+**Before the box goes back in the car, remove the 3.3V wire.**
+
+Set the head unit to **RZC → Opel → Astra H → 2008-2010**, and the box is ready.
+
+### Other build targets
+
+```sh
+make            # the firmware plus the test firmware (see 04-programming.md)
+make check-port # type-check the STM32 port with the PC compiler
+make test-swd   # the Arduino programmer, against a simulated chip
+py tools/test_tools.py
+```
 
 ## Safety
 
