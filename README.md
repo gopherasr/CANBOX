@@ -92,6 +92,18 @@ stock box? Read [04-programming.md](docs/04-programming.md) first:** erasing the
 | Python 3 | [python.org](https://www.python.org/downloads/). On Windows the command is `py`, elsewhere `python3` |
 | ST-Link V2 | Any clone works. On Windows it may need its USB driver, from [Zadig](https://zadig.akeo.ie/) |
 
+The versions this project was built and flashed with. Newer ones should work, but these are the ones known to:
+
+| Tool | Version |
+|---|---|
+| Build system | Ubuntu 20.04.6 LTS under WSL 2, Windows 11 |
+| ARM compiler | `arm-none-eabi-gcc` 9.2.1 (Ubuntu package `15:9-2019-q4-0ubuntu1`) |
+| Host compiler, for the tests | `gcc` 9.4.0 |
+| Make | GNU Make 4.2.1 |
+| OpenOCD | xPack OpenOCD 0.12.0-7 (`0.12.0+dev-02228`, built 2025-10-04), on Windows |
+| Python | 3.14 on Windows for the tools and flashing; 3.8 in WSL for `make test-swd` |
+| Debug probe | ST-Link V2 clone, firmware V2J38S7 |
+
 ### 2. Choose your settings
 
 Open [`firmware/boards/hiworld_op01/board.h`](firmware/boards/hiworld_op01/board.h):
