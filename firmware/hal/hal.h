@@ -1,6 +1,6 @@
 /*
  * Hardware Abstraction Layer - the complete contract between the portable
- * firmware (core/, vehicle/, headunit/, app/) and a microcontroller port
+ * firmware (core/, vehicle/, protocol/, app/) and a microcontroller port
  * (ports/<mcu>/).
  *
  * Porting to a new MCU means implementing exactly the functions declared in

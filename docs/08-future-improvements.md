@@ -43,11 +43,10 @@ These test what is already built, and the first one protects the car's battery.
 |---|---|---|
 | 13 | Replace the fixed paths in `car_changes.py` and `car_wheel.py` with arguments | They only run on the car laptop, at `C:\CANBOX_car` |
 | 14 | Halve the frame rates in `carsim_main.c`, and measure real periods per ID | They were taken from the capture with the double-read bug |
-| 15 | Add `car_changes.py`, `car_wheel.py` and `pin_probe.py` to `test_tools.py` | These tools have no tests |
-| 16 | Decide if `headunit/hiworld/` stays | Tested, but unused on this car. It is a working example for other cars, at a small maintenance cost |
-| 17 | Assign PB12 as `BOARD_CAN_STANDBY_PIN` | It is very likely the transceiver's STB pin. Today it is only held low at boot, so the sleep code does not control it explicitly. Test with item 1 |
-| 18 | Find out what PB4 does | It did nothing visible in the blink test. Possibly the park output |
-| 19 | Find out if `0x691` or the exact message made the display work | Both were added at once. If `0x691` isn't needed, that's one less frame on the bus |
+| 15 | Add `car_changes.py` and `car_wheel.py` to `test_tools.py` | These tools have no tests |
+| 16 | Assign PB12 as `BOARD_CAN_STANDBY_PIN` | It is very likely the transceiver's STB pin. Today it is only held low at boot, so the sleep code does not control it explicitly. Test with item 1 |
+| 17 | Find out what PB4 does | It did nothing visible in the blink test. Possibly the park output |
+| 18 | Find out if `0x691` or the exact message made the display work | Both were added at once. If `0x691` isn't needed, that's one less frame on the bus |
 
 ## Tried and closed
 

@@ -42,7 +42,6 @@
 extern int tests_run;
 
 void run_can_timing_tests(void);
-void run_hiworld_frame_tests(void);
 void run_astra_h_tests(void);
 void run_integration_tests(void);
 void run_candump_tests(void);

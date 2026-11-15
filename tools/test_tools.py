@@ -13,9 +13,7 @@ import can_diff
 import car_monitor
 import car_sim
 import decode_probe
-import hiworld_decode
 import make_raw_flash
-import swd_tool
 
 
 def f103_probe(**overrides):
@@ -148,26 +146,6 @@ class ProbeReport(unittest.TestCase):
         self.assertIn("unrecognised", report_text(f103_probe(), hse_hz=10_000_000))
 
 
-class FakePort:
-    """A serial port that fails the test if its timeout is changed once open."""
-
-    def __init__(self, replies):
-        self.replies = list(replies)
-        self.sent = []
-        self._ready = True
-
-    def __setattr__(self, name, value):
-        if name == "timeout":
-            raise AssertionError("changing the timeout corrupts the next command on a real board")
-        super().__setattr__(name, value)
-
-    def write(self, data):
-        self.sent.append(data)
-
-    def readline(self):
-        return self.replies.pop(0)
-
-
 class CarSim(unittest.TestCase):
     def test_wheel_request_word(self):
         self.assertEqual(car_sim.wheel_word(0x01, 0x91, 0x00), 0x80019100)
@@ -264,91 +242,6 @@ class CarMonitor(unittest.TestCase):
         self.assertEqual((diag["uptime_ms"], diag["frames_total"], diag["ignition"]), (5000, 42, "on"))
 
 
-class LinkBehaviour(unittest.TestCase):
-    def test_slow_command_waits_without_touching_the_timeout(self):
-        port = FakePort([b"", b"", b"OK 1BA01477\n"])
-        self.assertEqual(swd_tool.Link(port).command("K", wait_s=30), "1BA01477")
-
-    def test_catch_does_not_touch_the_timeout(self):
-        port = FakePort([b"OK 1BA01477\n", b"OK 10036414\n", b"OK FFFF0100\n", b"OK 00000000\n"])
-        swd_tool.do_catch(swd_tool.Target(swd_tool.Link(port)))
-        self.assertEqual(port.sent[0], b"K\n")
-
-    def test_catch_reports_how_often_the_chip_replied(self):
-        self.assertIn("Still no answer", swd_tool.catch_failure_text(0))
-        self.assertIn("12 attempts", swd_tool.catch_failure_text(12))
-
-    def test_catch_failure_includes_the_reply_count(self):
-        target = swd_tool.Target(swd_tool.Link(FakePort([b"ERR NOACK REPLIES=5\n"])))
-        with self.assertRaisesRegex(swd_tool.ToolError, "5 attempts"):
-            swd_tool.do_catch(target)
-
-    def test_normal_command_does_not_wait_forever(self):
-        with self.assertRaises(swd_tool.ToolError):
-            swd_tool.Link(FakePort([b""])).command("V")
-
-    def test_sync_recovers_from_a_corrupted_first_command(self):
-        port = FakePort([b"ERR BADCMD\n", b"OK arduino-swd 1\n"])
-        swd_tool.Link(port).sync()
-        self.assertEqual(port.sent, [b"V\n", b"V\n"])
-
-
-class RawReply(unittest.TestCase):
-    @staticmethod
-    def reply(value=0x1BA01477, late=0, total=44):
-        data = format(value, "032b")[::-1]
-        bits = "1" * late + "100" + data + str(bin(value).count("1") & 1)
-        return (bits + "1" * total)[:total]
-
-    def test_finds_a_correct_reply(self):
-        self.assertEqual(swd_tool.find_id_reply(self.reply()), (0, 0x1BA01477))
-        self.assertIn("CORRECT", swd_tool.describe_raw_reply(self.reply()))
-
-    def test_reports_a_reply_that_arrives_late(self):
-        self.assertEqual(swd_tool.find_id_reply(self.reply(late=2)), (2, 0x1BA01477))
-        self.assertIn("2 bits late", swd_tool.describe_raw_reply(self.reply(late=2)))
-
-    def test_rejects_a_bad_parity_bit(self):
-        bits = list(self.reply())
-        bits[35] = "1" if bits[35] == "0" else "0"
-        self.assertIsNone(swd_tool.find_id_reply("".join(bits)))
-
-    def test_describes_silence_and_a_stuck_line(self):
-        self.assertIn("Silence", swd_tool.describe_raw_reply("1" * 44))
-        self.assertIn("Stuck low", swd_tool.describe_raw_reply("0" * 44))
-
-    def test_describes_unrelated_activity(self):
-        self.assertIn("not a clean", swd_tool.describe_raw_reply("10" * 22))
-
-
-class LineTest(unittest.TestCase):
-    GOOD = {"CR": 1, "IR": 1, "CL": 0, "IL": 0, "CI": 1, "IC": 1, "ACK": 7, "MV": 3300}
-
-    def problems(self, **changes):
-        fields = {**self.GOOD, **changes}
-        reply = " ".join(f"{key}={value}" for key, value in fields.items())
-        return " ".join(swd_tool.interpret_line_test(reply)[0])
-
-    def test_good_wiring_has_no_problems(self):
-        self.assertEqual(self.problems(), "")
-
-    def test_returns_ack_and_voltage(self):
-        reply = "CR=1 IR=1 CL=0 IL=0 CI=1 IC=1 ACK=1 MV=3290"
-        self.assertEqual(swd_tool.interpret_line_test(reply), ([], 1, 3290))
-
-    def test_missing_pull_ups(self):
-        self.assertIn("CLK stays low", self.problems(CR=0))
-        self.assertIn("SWD stays low", self.problems(IR=0))
-
-    def test_wired_straight_to_3v3(self):
-        self.assertIn("CLK stays high", self.problems(CL=1))
-        self.assertIn("SWD stays high", self.problems(IL=1))
-
-    def test_lines_shorted_together(self):
-        self.assertIn("shorted", self.problems(CI=0))
-        self.assertIn("shorted", self.problems(IC=0))
-
-
 class RawFlash(unittest.TestCase):
     def test_programs_little_endian_halfwords(self):
         script = make_raw_flash.generate(bytes([0x34, 0x12, 0x78, 0x56]), "fw.bin")
@@ -433,47 +326,6 @@ class CanDiff(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             frames, _ = can_diff.read_log(self.write_log(directory, "log", ["(000001.000) can0 100#"]))
         self.assertEqual(frames[0x100], [b""])
-
-
-class HiworldDecode(unittest.TestCase):
-    ACK = bytes.fromhex("5AA501FF2423")
-    MODEL = bytes.fromhex("5AA502242200" "47")
-
-    def frames(self, data):
-        return list(hiworld_decode.FrameParser().feed(data))
-
-    def test_checksum_vectors(self):
-        self.assertEqual(hiworld_decode.checksum(self.ACK[2:-1]), 0x23)
-        self.assertEqual(hiworld_decode.checksum(self.MODEL[2:-1]), 0x47)
-
-    def test_parses_consecutive_frames(self):
-        frames = self.frames(self.ACK + self.MODEL)
-        self.assertEqual([(f[0], f[2]) for f in frames], [(0xFF, True), (0x24, True)])
-
-    def test_resynchronises_after_garbage(self):
-        frames = self.frames(b"\x00\x11\x5a" + self.ACK)
-        self.assertEqual(frames[-1][0], 0xFF)
-        self.assertTrue(frames[-1][2])
-
-    def test_handles_input_split_across_reads(self):
-        parser = hiworld_decode.FrameParser()
-        collected = []
-        for index in range(len(self.MODEL)):
-            collected.extend(parser.feed(self.MODEL[index:index + 1]))
-        self.assertEqual(len(collected), 1)
-        self.assertTrue(collected[0][2])
-
-    def test_bad_checksum_is_flagged_and_recovers(self):
-        bad = bytearray(self.MODEL)
-        bad[-1] ^= 0xFF
-        frames = self.frames(bytes(bad) + self.ACK)
-        self.assertFalse(frames[0][2])
-        self.assertTrue(frames[-1][2])
-
-    def test_describes_key_and_door_frames(self):
-        self.assertIn("key 0x08, state 1", hiworld_decode.describe(0x11, bytes([0, 0, 8, 1])))
-        self.assertIn("FL", hiworld_decode.describe(0x12, bytes([0, 0, 0x80])))
-        self.assertIn("none", hiworld_decode.describe(0x12, bytes(3)))
 
 
 if __name__ == "__main__":

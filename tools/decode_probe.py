@@ -104,7 +104,7 @@ def report(reg, hse_hz, out):
         device, revision = idcode & 0xFFF, idcode >> 16
         print(f"DBGMCU_IDCODE  0x{idcode:08X}  device 0x{device:03X}, revision 0x{revision:04X}", file=out)
         known = {0x410: "medium density", 0x412: "low density", 0x414: "high density", 0x430: "XL density"}
-        print(f"               {known.get(device, 'not a known STM32F1 device ID: use tools/make_raw_flash.py if flash.cfg refuses it')}", file=out)
+        print(f"               {known.get(device, 'not a known STM32F1 device ID: flash with tools/make_raw_flash.py')}", file=out)
     if "FLASH_SIZE" in reg:
         print(f"Flash size     {reg['FLASH_SIZE'] & 0xFFFF} KB (as reported by the chip)", file=out)
 
@@ -212,7 +212,7 @@ def report(reg, hse_hz, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("log", help="file written by tools/swd_tool.py probe, or an OpenOCD probe.cfg log")
+    parser.add_argument("log", help="an OpenOCD probe.cfg log")
     parser.add_argument("--hse-mhz", type=float, default=16.0, help="crystal frequency (default 16, as on the OP01)")
     args = parser.parse_args()
 

@@ -3,7 +3,6 @@
 #   make                  firmware and sniffer for the target (needs arm-none-eabi-gcc)
 #   make test             portable logic on the build machine (needs gcc)
 #   make check-port       compile and link-check the port with the host compiler
-#   make test-swd         the Arduino programmer against a simulated chip (needs gcc)
 #   make size             flash and RAM use
 #
 # Options:
@@ -31,14 +30,12 @@ CORE_SRC := \
 	$(FW)/vehicle/astra_h/astra_h.c \
 	$(FW)/vehicle/astra_h/astra_h_signals.c \
 	$(FW)/vehicle/astra_h/astra_h_display.c \
-	$(FW)/headunit/hiworld/hiworld.c \
-	$(FW)/headunit/hiworld/hiworld_frame.c \
-	$(FW)/headunit/raise/raise.c \
+	$(FW)/protocol/raise/raise.c \
 	$(FW)/app/app.c
 
 INCLUDES := \
 	-I$(FW)/hal -I$(FW)/core -I$(FW)/vehicle -I$(FW)/vehicle/astra_h \
-	-I$(FW)/headunit -I$(FW)/headunit/hiworld -I$(FW)/headunit/raise -I$(FW)/app
+	-I$(FW)/protocol -I$(FW)/protocol/raise -I$(FW)/app
 
 PORT_SRC := $(wildcard $(FW)/ports/$(PORT)/*.c)
 PORT_INC := -I$(FW)/ports/$(PORT) -I$(FW)/boards/$(BOARD)
@@ -58,18 +55,16 @@ ARM_CFLAGS  := -mcpu=cortex-m3 -mthumb $(COMMON_CFLAGS)
 ARM_LDFLAGS := -mcpu=cortex-m3 -mthumb -nostdlib -nostartfiles -Wl,--gc-sections \
 	-Wl,--print-memory-usage -T$(LDSCRIPT) -lgcc
 
-.PHONY: all firmware sniffer capture carsim uarttest pinblink test test-swd check-port size clean
+.PHONY: all firmware sniffer capture carsim test check-port size clean
 
-all: firmware sniffer capture carsim uarttest pinblink
+all: firmware sniffer capture carsim
 
 firmware: $(BUILD)/$(BOARD)/canbox.bin
 sniffer:  $(BUILD)/$(BOARD)/sniffer.bin
 capture:  $(BUILD)/$(BOARD)/capture.bin
 carsim:   $(BUILD)/$(BOARD)/carsim.bin
-uarttest: $(BUILD)/$(BOARD)/uarttest.bin
-pinblink: $(BUILD)/$(BOARD)/pinblink.bin
 
-ALL_SRC := $(CORE_SRC) $(PORT_SRC) $(FW)/app/main.c $(FW)/app/sniffer_main.c $(FW)/app/capture_main.c $(FW)/app/carsim_main.c $(FW)/app/uarttest_main.c $(FW)/app/pinblink_main.c
+ALL_SRC := $(CORE_SRC) $(PORT_SRC) $(FW)/app/main.c $(FW)/app/sniffer_main.c $(FW)/app/capture_main.c $(FW)/app/carsim_main.c
 OBJ_DIR := $(BUILD)/$(BOARD)/obj
 to_obj = $(patsubst %.c,$(OBJ_DIR)/%.o,$(1))
 
@@ -89,12 +84,6 @@ $(BUILD)/$(BOARD)/capture.elf: $(COMMON_OBJ) $(call to_obj,$(FW)/app/capture_mai
 	$(CC) $(filter %.o,$^) $(ARM_LDFLAGS) -Wl,-Map=$(@:.elf=.map) -o $@
 
 $(BUILD)/$(BOARD)/carsim.elf: $(COMMON_OBJ) $(call to_obj,$(FW)/app/carsim_main.c) $(LDSCRIPT)
-	$(CC) $(filter %.o,$^) $(ARM_LDFLAGS) -Wl,-Map=$(@:.elf=.map) -o $@
-
-$(BUILD)/$(BOARD)/uarttest.elf: $(COMMON_OBJ) $(call to_obj,$(FW)/app/uarttest_main.c) $(LDSCRIPT)
-	$(CC) $(filter %.o,$^) $(ARM_LDFLAGS) -Wl,-Map=$(@:.elf=.map) -o $@
-
-$(BUILD)/$(BOARD)/pinblink.elf: $(COMMON_OBJ) $(call to_obj,$(FW)/app/pinblink_main.c) $(LDSCRIPT)
 	$(CC) $(filter %.o,$^) $(ARM_LDFLAGS) -Wl,-Map=$(@:.elf=.map) -o $@
 
 %.bin: %.elf
@@ -141,22 +130,6 @@ check-port:
 		$(CORE_SRC) $(PORT_SRC) $(FW)/app/sniffer_main.c \
 		-nostdlib -static -Wl,--gc-sections -Wl,-z,noexecstack -T$(LDSCRIPT) -o $(BUILD)/check/all_pins.elf
 	@echo "check-port: OK (type-checked and linked with the host compiler; not an ARM build)"
-
-# ---- Arduino Uno SWD programmer ----------------------------------------------
-#
-# Runs the sketch's real SWD code against a simulated chip, driven by the real
-# PC tool. Proves the logic against that model, not against a physical MH2103.
-
-SWD_DIR := tools/arduino_swd
-SWD_SIM := $(BUILD)/host/swd_sim
-
-test-swd: $(SWD_SIM)
-	SWD_SIM=$(abspath $(SWD_SIM)) python3 tests/swd_sim/test_swd_e2e.py
-
-$(SWD_SIM): tests/swd_sim/sim_target.c $(SWD_DIR)/swd_core.h $(SWD_DIR)/swd_commands.h
-	@mkdir -p $(dir $@)
-	$(HOSTCC) -std=gnu11 -g -O1 -Wall -Wextra -Werror -Wno-unused-function \
-		-fsanitize=address,undefined -fno-sanitize-recover=all -I$(SWD_DIR) $< -o $@
 
 clean:
 	rm -rf $(BUILD)

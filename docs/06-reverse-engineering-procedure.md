@@ -9,15 +9,13 @@
    the work here, so try it first.
 2. **Change logging while doing one thing at a time:** [`tools/car_changes.py`](../tools/car_changes.py) with the normal firmware. It found the lights message
    on the first try.
-3. **Blinking outputs at different speeds:** `pinblink.bin`, watching the head unit. It identified the camera and illumination pins in one run.
 
 Everything that could not be determined without your hardware. Steps 1 to 4 are **read-only** and leave the stock box
 working. Do them while it still can answer questions.
 
 Keep everything in a `captures/` folder. Git ignores it.
 
-The commands below use OpenOCD and a USB-serial adapter. With an Arduino Uno, use the equivalents in
-[07-programming-with-arduino-uno.md](07-programming-with-arduino-uno.md). Photos of one board are already recorded in
+The commands below use OpenOCD and a USB-serial adapter. Photos of one board are already recorded in
 [01-hardware.md](01-hardware.md).
 
 ## Step 1: Photograph and read the board
@@ -41,12 +39,12 @@ Tap the line from box to head unit by connecting adapter **RX** to it and adapte
 connected, and do not connect adapter TX.
 
 ```sh
-py tools/hiworld_decode.py --port COM5 --save captures/stock_uart.bin
+py -m serial.tools.miniterm COM5 38400 --encoding hexlify > captures/stock_uart.txt
 ```
 
 With the system running, work through the list slowly, pausing between actions, and write down what you did and when.
 
-- [ ] Power on and wait. Note the version string in `0xF0`
+- [ ] Power on and wait. Note the version string the box sends
 - [ ] Each steering wheel button: press, hold 2 s, release
 - [ ] Both knobs, each direction
 - [ ] Open and close each door, the boot and the bonnet
@@ -54,17 +52,17 @@ With the system running, work through the list slowly, pausing between actions, 
 - [ ] Ignition on, engine on, reverse, lights on
 - [ ] Change climate settings
 
-Then repeat on the other wire, from head unit to box, to get its `0x24` model code.
+Then repeat on the other wire, from head unit to box. The head unit's Protocol Print screen shows both directions at once, if it has one.
 
 ### What to do with the results
 
 | You see | Update |
 |---|---|
-| Key code for each button | `HIWORLD_KEY_CODES` in `hiworld.c` |
-| Byte 0 of `0x11` | `BASE_INFO_FLAGS` in `hiworld.c` |
-| A `0x12` frame changing with doors | Door frame layout in `service_doors()`, and proof that door data exists |
+| The frame format | Which protocol it is: compare with [the protocol notes](03-head-unit-protocols.md). A new one goes in `firmware/protocol/<name>/` |
+| Key code for each button | `KEY_CODES` in `protocol/raise/raise.c`, for Raise |
+| A frame changing with doors | Proof that door data exists, and its layout |
 | Commands you do not recognise | Candidates for new features: compare against [the protocol notes](03-head-unit-protocols.md) |
-| `0x24` model byte | Add it to the protocol notes: this is new public information |
+| A car model code from the head unit | Add it to the protocol notes: this is new public information |
 
 ## Step 3: Probe the stock firmware
 

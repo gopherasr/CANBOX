@@ -3,7 +3,7 @@
 The serial link between the box and the Android head unit: 38400 baud, 8N1, at 3.3 V on this box.
 
 The firmware speaks **Raise** (below), and the head unit is set to **RZC → Opel → Astra H → 2008-2010**. A second protocol,
-[Hiworld](#hiworld-implemented-not-in-use), is implemented but not in use on this car.
+[Hiworld](#hiworld-reference-only), is described for reference only.
 
 **How it was worked out.** The head unit has a log screen, **Factory → Protocol Print**, which shows all serial traffic. Lines
 starting `WR--->` go from the head unit to the box, and the rest come from the box. Photographs of that screen with a working Raise
@@ -126,10 +126,10 @@ FD 09 00 03 00 KK 00 02 00 CS       CS = low byte of the sum of bytes 1 to 8
 `KK`: `01` volume up, `02` down, `04` left up, `05` right up, `06` right down, `07` left down, `00` released. **Ignore this format:** the
 head unit logged these frames from our box and did nothing with them. It is recorded in `captures/bench8_serial.txt`.
 
-## Hiworld: implemented, not in use
+## Hiworld: reference only
 
-Code: `firmware/headunit/hiworld/`. It would need the head unit on a Hiworld setting and `.headunit = &hiworld_protocol` in
-`main.c`. **No Opel documentation exists:** this comes from Peugeot and Volkswagen work. Key codes are PSA's, and have never been
+Its code was removed on 2026-11-16, since this car uses Raise. It is still in the git history, up to commit `647ebf2`. Using it would need
+the head unit on a Hiworld setting. **No Opel documentation exists:** this comes from Peugeot and Volkswagen work. Key codes are PSA's, and have never been
 tried on this car.
 
 ### Frame format

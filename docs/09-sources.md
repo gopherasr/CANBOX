@@ -35,7 +35,7 @@ Everything this project took from outside, and how far to trust it. Facts were u
 | [darkspr1te/Work: other RZC_* files](https://github.com/darkspr1te/Work/tree/HEAD/MctCoreServices/src/com/mct/carmodels) | Voice key codes on other cars; reverse read from the head unit's own chip | Raise, other cars | Background only |
 | [icarome/VwRaiseCanbox](https://github.com/icarome/VwRaiseCanbox) | Raise frames for VW, including outside temperature in `0x41` | Raise, VW | Not used: a different setting |
 | [morcibacsi/JunsunPSARemote](https://github.com/morcibacsi/JunsunPSARemote) | Raise frames for Peugeot and Citroën | Raise, PSA | Not used: different commands |
-| [fazerxlo/canbox-core: Hiworld docs](https://github.com/fazerxlo/canbox-core/tree/main/doc) | Hiworld frames, connection sequence, keys, doors | Hiworld, PSA and VW | Implemented, not in use on this car |
+| [fazerxlo/canbox-core: Hiworld docs](https://github.com/fazerxlo/canbox-core/tree/main/doc) | Hiworld frames, connection sequence, keys, doors | Hiworld, PSA and VW | Written up in 03 for reference. Not in the code |
 
 ## CAN box hardware and firmware
 

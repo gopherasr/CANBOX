@@ -5,7 +5,6 @@ int tests_run;
 int main(void)
 {
     run_can_timing_tests();
-    run_hiworld_frame_tests();
     run_candump_tests();
     run_astra_h_tests();
     run_integration_tests();

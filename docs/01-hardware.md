@@ -81,7 +81,7 @@ It deliberately uses the chip as if it were a plain STM32F103CC:
 
 ### Open questions about the clone (Unknown)
 
-- **OpenOCD's flash algorithm.** `flash.cfg` fails on this chip with `Error setting register xpsr`, both on the bench and in
+- **OpenOCD's flash algorithm.** Its `program` command fails on this chip with `Error setting register xpsr`, both on the bench and in
   the car. Writing the flash registers directly with `tools/make_raw_flash.py` works every time.
 - **Stop-mode wake-up from CAN RX.** The firmware relies on it. Only a software-triggered wake has been tried, on the bench
   (`captures/wake_test.log`). A real wake in the car is [still to test](08-future-improvements.md#1-check-first).
@@ -116,9 +116,9 @@ The box generates these signals from CAN, for the head unit. Found by driving ea
 | PB12 | Very likely the transceiver's **STB** | CAN reception nearly stopped while it was high. Kept low |
 | PB4 | **Unknown**, possibly park | Nothing visible in the blink test. Kept low |
 
-Test firmware `pinblink` blinks PB4, PB6 and PC15 at different speeds, which is a quick way to identify outputs on another box.
+These pins were found with a test firmware that blinked PB4, PB6 and PC15 at different speeds. It was removed once they were known, and is in the git history up to commit `647ebf2`.
 
-**The serial link needs no enable pin.** With `uarttest` running, 320 edges a second appeared at the harness pin, which is exactly what 10 of its
+**The serial link needs no enable pin.** With a serial test firmware running (also removed), 320 edges a second appeared at the harness pin, which is exactly what 10 of its
 frames should make.
 
 ## Measured from the stock firmware

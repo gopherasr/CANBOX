@@ -1,6 +1,6 @@
 /*
- * Head-unit protocol interface. To support another protocol (Raise, Bagoo, ...)
- * add headunit/<protocol>/ implementing headunit_protocol_t. Nothing else
+ * Head-unit protocol interface. To support another protocol (Hiworld, Bagoo, ...)
+ * add protocol/<name>/ implementing headunit_protocol_t. Nothing else
  * changes.
  */
 #ifndef HEADUNIT_H

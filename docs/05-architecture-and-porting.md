@@ -14,7 +14,7 @@
   | app/    main loop, ACC and sleep policy                            |
   |   |                                                  ^             |
   |   v                                                  |             |
-  | vehicle/<car>/ --> vehicle_state_t, key events --> headunit/<proto>|  portable
+  | vehicle/<car>/ --> vehicle_state_t, key events --> protocol/<name> |  portable
   | core/   bit timing, log formatting                                 |
   +--------------------------------------------------------------------+
 ```
@@ -23,7 +23,7 @@ The rules, which keep the seams clean:
 
 - Only `ports/` touches registers.
 - `vehicle/` knows CAN frames but not the head unit.
-- `headunit/` knows the serial protocol but not the car.
+- `protocol/` knows the serial protocol to the head unit but not the car.
 - `app/` knows neither format. It moves data between the interfaces.
 
 The whole firmware except `ports/stm32f103` compiles and runs on a PC, which is how it is tested.
@@ -125,11 +125,11 @@ For a chip with dual CAN, such as the STM32F105, one option is to read both MS a
 
 ## Adding a head-unit protocol
 
-1. Create `firmware/headunit/<protocol>/` and implement `headunit_protocol_t`.
+1. Create `firmware/protocol/<name>/` and implement `headunit_protocol_t`.
 2. Add the sources to `CORE_SRC`.
 3. Change `.headunit` in `firmware/app/main.c`.
 
-`headunit/raise/` is the one in use, and the shortest example. Each car setting on a head unit can use its own commands, so **log the real traffic
+`protocol/raise/` is the one in use, and a short example. Each car setting on a head unit can use its own commands, so **log the real traffic
 first** with the head unit's Protocol Print screen and a working box. A frame format that looks right may still be ignored.
 
 ## Testing
@@ -138,7 +138,6 @@ first** with the head unit's Protocol Print screen and a working box. A frame fo
 |---|---|
 | `make test` | Every portable module, plus integration tests that push CAN frames in and assert exact UART bytes |
 | `make check-port` | Type-checks and links the port, including all conditional paths via `tests/boards/all_pins` |
-| `make test-swd` | The Arduino programmer against a simulated chip |
 | `py tools/test_tools.py` | The Python tools |
 
 `make check-port` uses the host compiler, so its output cannot run on the target. It catches type errors and linker
@@ -152,7 +151,6 @@ script mistakes, and nothing about runtime behaviour. Testing the port itself re
 | `BOARD_HU_TEMP_IS_COOLANT` | On | The head unit's outside temperature shows the engine temperature instead |
 | `BOARD_STEERING_SWEEP_TEST` | Off | Sweeps the guide lines in reverse. Never while driving |
 | `BOARD_KEY_SCAN_TEST` | Off | Left lower button tries a new key code on each press |
-| `HIWORLD_VERSION_STRING` | `H1H2OP013A-OSS-0.1` | Reported in `0xF0` |
 | `APP_BUS_IDLE_SLEEP_MS` | 60000 | Silence before sleeping |
 | `APP_ACC_OFF_DELAY_MS` | 5000 | ACC hold after ignition off |
 | `APP_IGNITION_WAIT_MS` | 2000 | With no ignition frame at all, wait this long before a live bus counts as key on |

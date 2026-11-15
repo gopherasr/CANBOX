@@ -3,16 +3,12 @@
 **On this box, the stock firmware is already gone and read protection is off.** To update it, you only need
 [Flashing this box](#flashing-this-box). The rest of this document is for starting from a stock box.
 
-**Using an Arduino Uno instead of an ST-Link?** Follow
-[07-programming-with-arduino-uno.md](07-programming-with-arduino-uno.md). An ST-Link clone is far easier: the Uno route never reached the real
-chip reliably.
-
 **On a stock box, do [06-reverse-engineering-procedure.md](06-reverse-engineering-procedure.md) first.** The stock firmware
 is your source of truth for the pinout, and it can only be studied before you erase it.
 
 ## Flashing this box
 
-`flash.cfg` fails on this chip (`Error setting register xpsr`), so use the raw method, which writes the flash registers directly.
+OpenOCD's `program` command fails on this chip (`Error setting register xpsr`), so use the raw method, which writes the flash registers directly.
 
 **Build, in WSL:**
 
@@ -62,8 +58,6 @@ Built with `make`, flashed the same way. **Put `canbox.bin` back afterwards.**
 | `capture.bin` | Records all CAN frames in RAM, for `tools/can_capture.py` | Studying the bus |
 | `sniffer.bin` | Prints CAN frames on the serial port | Studying the bus |
 | `carsim.bin` | **Plays the car**, for another CAN box on the bench, for `tools/car_sim.py` | Bench only: **never in a car** |
-| `uarttest.bin` | Sends a "no key" frame ten times a second | Finding the serial pin |
-| `pinblink.bin` | Blinks PB4, PB6 and PC15 at different speeds, holds ACC on | Identifying outputs. Keeps the head unit on with the key off |
 
 ## What you need
 
@@ -152,7 +146,8 @@ The probe tells you which situation you are in.
 
 ```sh
 openocd -f tools/openocd/backup.cfg
-openocd -f tools/openocd/flash.cfg -c "flash_image stock_flash.bin"
+py tools/make_raw_flash.py stock_flash.bin raw_flash_run.cfg
+openocd -f tools/openocd/interface.cfg -f raw_flash_run.cfg
 ```
 
 **Read protection on.** The stock firmware cannot be saved. There is no way back other than a new box.
@@ -220,7 +215,7 @@ those keys over CAN.
 
 ### 3. Firmware on the bench
 
-Flash `canbox.bin`. Unlike the Hiworld build, the Raise build is silent on the serial port until a head unit or car talks to it.
+Flash `canbox.bin`. It is silent on the serial port until a head unit or car talks to it.
 
 **After 60 seconds with no CAN, the box goes to sleep,** which is correct.
 

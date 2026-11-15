@@ -93,7 +93,7 @@
 
 /* ---- Discrete outputs ----------------------------------------------------- */
 /* ACC was found in the car on 2026-11-05: driving PB5 high starts the head unit.
- * The pinblink firmware on 2026-11-06 showed the head unit's lights state following
+ * A pin-blink test firmware (since removed) on 2026-11-06 showed the head unit's lights state following
  * PC15 and its reverse camera following PB6's timing. PB4 has no known job. */
 #define BOARD_OUT_ACC_PIN      BOARD_PIN('B', 5)
 #define BOARD_OUT_ILLUM_PIN    BOARD_PIN('C', 15)

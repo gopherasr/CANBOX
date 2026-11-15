@@ -3,7 +3,6 @@
 #include "astra_h.h"
 #include "astra_h_display.h"
 #include "hal_host.h"
-#include "hiworld.h"
 #include "raise.h"
 #include "test.h"
 
@@ -16,7 +15,7 @@ static void start(const char *text)
 {
     static app_config_t config;
     config.vehicle = &astra_h_ms_decoder;
-    config.headunit = &hiworld_protocol;
+    config.headunit = &raise_protocol;
     config.vehicle_output = astra_h_display_output(text);
     config.can_listen_only = false;
     config.sleep_enabled = false;
@@ -161,7 +160,7 @@ static void silent_in_listen_only_mode(void)
     static app_config_t config;
     const uint8_t ignition_on[] = { 0x46, 0x03, 0x00, 0x00 };
     config.vehicle = &astra_h_ms_decoder;
-    config.headunit = &hiworld_protocol;
+    config.headunit = &raise_protocol;
     config.vehicle_output = astra_h_display_output("Welcome");
     config.can_listen_only = true;
     host_reset();
@@ -385,7 +384,7 @@ static void experiment_rotates_through_labelled_variants(void)
     static const uint8_t TYPES[] = { 0x03, 0x03, 0x01, 0x03, 0x03, 0x03 };
 
     config.vehicle = &astra_h_ms_decoder;
-    config.headunit = &hiworld_protocol;
+    config.headunit = &raise_protocol;
     config.vehicle_output = astra_h_display_output_experiment("GopheRAS");
     host_reset();
     app_init(&config);
@@ -445,7 +444,7 @@ static void first_frame_carries_the_variant_length_byte(void)
     size_t n = astra_h_display_build_variant(0u, "GopheRAS", body, sizeof(body));
 
     config.vehicle = &astra_h_ms_decoder;
-    config.headunit = &hiworld_protocol;
+    config.headunit = &raise_protocol;
     config.vehicle_output = astra_h_display_output_experiment("GopheRAS");
     host_reset();
     app_init(&config);

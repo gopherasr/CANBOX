@@ -4,7 +4,7 @@
 #include "port.h"
 
 /* Sizes are powers of two. The transmit side is large enough for the sniffer's
- * bursts; a Hiworld frame is at most 69 bytes. */
+ * bursts; a Raise frame is at most 36 bytes. */
 #define TX_BUFFER_SIZE 1024u
 #define RX_BUFFER_SIZE 256u
 #define IRQ_PRIORITY_UART 0x80u

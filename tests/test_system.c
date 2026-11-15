@@ -5,8 +5,7 @@
 #include "app.h"
 #include "astra_h.h"
 #include "hal_host.h"
-#include "hiworld.h"
-#include "hiworld_frame.h"
+#include "raise.h"
 #include "test.h"
 
 /* ---- Decoder ------------------------------------------------------------- */
@@ -419,7 +418,7 @@ static void ls_decoder_matches_the_published_example(void)
 
 static const app_config_t APP_CONFIG = {
     .vehicle = &astra_h_ms_decoder,
-    .headunit = &hiworld_protocol,
+    .headunit = &raise_protocol,
     .can_listen_only = true,
     .sleep_enabled = true,
 };
@@ -443,28 +442,26 @@ static bool run_ms(uint32_t ms)
     return true;
 }
 
-/* Remove periodic beacon and heartbeat frames, leaving what the test is about. */
-static size_t strip_periodic(uint8_t *out, size_t out_size)
+/* Copy the UART output, checking it is made of whole Raise frames. */
+static size_t uart_frames(uint8_t *out, size_t out_size)
 {
     size_t len;
     const uint8_t *in = host_uart_output(&len);
-    size_t kept = 0u;
     size_t pos = 0u;
-    while (pos + HIWORLD_FRAME_OVERHEAD <= len) {
-        size_t total = (size_t)in[pos + 2u] + HIWORLD_FRAME_OVERHEAD;
-        uint8_t cmd = in[pos + 3u];
-        CHECK(pos + total <= len);
-        bool ack = cmd == 0xFF && in[pos + 4u] == 0x24;
-        if ((cmd != 0xFF && cmd != 0xF0) || ack) {
-            CHECK(kept + total <= out_size);
-            memcpy(out + kept, in + pos, total);
-            kept += total;
-        }
-        pos += total;
+    while (pos + RAISE_FRAME_OVERHEAD <= len) {
+        CHECK_EQ(in[pos], 0x2E);
+        pos += (size_t)in[pos + 2u] + RAISE_FRAME_OVERHEAD;
     }
     CHECK_EQ(pos, len); /* ends exactly on a frame boundary: nothing was cut */
-    return kept;
+    CHECK(len <= out_size);
+    memcpy(out, in, len);
+    return len;
 }
+
+/* A key frame: 2E 01 02 code state checksum. */
+#define KEY_FRAME 6u
+#define KEY_CODE(out, i)  ((out)[(i) * KEY_FRAME + 3u])
+#define KEY_STATE(out, i) ((out)[(i) * KEY_FRAME + 4u])
 
 #define INJECT_CAN(id, ...)                                                    \
     do {                                                                       \
@@ -502,123 +499,21 @@ static void can_init_is_retried_after_failure(void)
     CHECK_EQ(host_can_init_calls(), 3); /* success ends the retries */
 }
 
-static void beacons_version_until_the_head_unit_answers(void)
-{
-    uint8_t expected[64];
-    size_t expected_len = hiworld_build(0xF0, (const uint8_t *)HIWORLD_VERSION_STRING,
-                                        sizeof(HIWORLD_VERSION_STRING) - 1u, expected,
-                                        sizeof(expected));
-    size_t len;
-    app_start();
-    (void)run_ms(1000);
-    const uint8_t *out = host_uart_output(&len);
-    CHECK_EQ(len, expected_len);
-    CHECK(memcmp(out, expected, len) == 0);
-}
-
-static void handshake_gets_an_immediate_ack_then_heartbeat(void)
-{
-    size_t len;
-    app_start();
-    INJECT_UART(0x5A, 0xA5, 0x02, 0x24, 0x22, 0x00, 0x47);
-    (void)run_ms(1);
-    const uint8_t *out = host_uart_output(&len);
-    /* ACK first, then the version from the resync, in the same step. */
-    CHECK(len >= 6u);
-    CHECK(memcmp(out, "\x5A\xA5\x01\xFF\x24\x23", 6) == 0);
-    CHECK_EQ(out[6 + 3], 0xF0);
-
-    host_uart_output_clear();
-    (void)run_ms(1000);
-    out = host_uart_output(&len);
-    CHECK_BYTES(out, len, 0x5A, 0xA5, 0x01, 0xFF, 0x01, 0x00); /* heartbeat only */
-}
-
-static void repeated_handshake_does_not_resend_the_version(void)
-{
-    size_t len;
-    app_start();
-    INJECT_UART(0x5A, 0xA5, 0x02, 0x24, 0x22, 0x00, 0x47);
-    (void)run_ms(100);
-    host_uart_output_clear();
-
-    host_advance_ms(2899); /* the head unit repeats 0x24 every 3 s */
-    INJECT_UART(0x5A, 0xA5, 0x02, 0x24, 0x22, 0x00, 0x47);
-    (void)run_ms(1);
-    const uint8_t *out = host_uart_output(&len);
-    for (size_t i = 0u; i < len; i += (size_t)out[i + 2u] + HIWORLD_FRAME_OVERHEAD) {
-        CHECK(out[i + 3u] != 0xF0);
-    }
-}
-
-static void head_unit_reboot_triggers_a_resync(void)
-{
-    size_t len;
-    bool saw_version = false;
-    app_start();
-    INJECT_UART(0x5A, 0xA5, 0x02, 0x24, 0x22, 0x00, 0x47);
-    (void)run_ms(100);
-    (void)run_ms(5000); /* silence longer than the 4.5 s reboot gap */
-    host_uart_output_clear();
-    INJECT_UART(0x5A, 0xA5, 0x02, 0x24, 0x22, 0x00, 0x47);
-    (void)run_ms(1);
-    const uint8_t *out = host_uart_output(&len);
-    for (size_t i = 0u; i < len; i += (size_t)out[i + 2u] + HIWORLD_FRAME_OVERHEAD) {
-        saw_version = saw_version || out[i + 3u] == 0xF0;
-    }
-    CHECK(saw_version);
-}
-
-static void version_query_is_answered(void)
-{
-    size_t len;
-    uint8_t frame[8];
-    size_t n = hiworld_build(0x30, NULL, 0, frame, sizeof(frame));
-    app_start();
-    host_inject_uart(frame, n);
-    (void)run_ms(1);
-    const uint8_t *out = host_uart_output(&len);
-    CHECK(len > 4u);
-    CHECK_EQ(out[3], 0xF0);
-}
-
-static void unknown_and_corrupt_downlink_is_ignored(void)
-{
-    uint8_t out[64];
-    app_start();
-    INJECT_UART(0x5A, 0xA5, 0x02, 0xCB, 0x01, 0x02, 0xCF); /* time set: valid but unused */
-    INJECT_UART(0x5A, 0xA5, 0x02, 0x24, 0x22, 0x00, 0x00); /* bad checksum */
-    (void)run_ms(10);
-    CHECK_EQ(strip_periodic(out, sizeof(out)), 0);
-}
-
 static void steering_key_reaches_the_uart_exactly(void)
 {
     uint8_t out[64];
     app_start();
     INJECT_CAN(0x206, 0x01, 0x91, 0x00);
     (void)run_ms(1);
-    size_t n = strip_periodic(out, sizeof(out));
-    /* 5A A5 0A 11 | flags 00 key=08 state=01 ... | sum(0A 11 08 01) - 1 = 23 */
-    CHECK_BYTES(out, n, 0x5A, 0xA5, 0x0A, 0x11, 0x00, 0x00, 0x08, 0x01, 0x00, 0x00,
-                0x00, 0x00, 0x00, 0x00, 0x23);
+    size_t n = uart_frames(out, sizeof(out));
+    /* 2E 01 02 | NEXT=03 pressed=01 | (01 + 02 + 03 + 01) ^ FF = F8 */
+    CHECK_BYTES(out, n, 0x2E, 0x01, 0x02, 0x03, 0x01, 0xF8);
 
     host_uart_output_clear();
     INJECT_CAN(0x206, 0x00, 0x91, 0x03);
     (void)run_ms(50);
-    n = strip_periodic(out, sizeof(out));
-    CHECK_BYTES(out, n, 0x5A, 0xA5, 0x0A, 0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                0x00, 0x00, 0x00, 0x00, 0x1A);
-}
-
-static void keys_work_without_any_handshake(void)
-{
-    uint8_t out[64];
-    app_start();
-    INJECT_CAN(0x206, 0x01, 0x92, 0x00);
-    (void)run_ms(1);
-    CHECK(strip_periodic(out, sizeof(out)) > 0u);
-    CHECK_EQ(out[6], 0x09); /* PREV */
+    n = uart_frames(out, sizeof(out));
+    CHECK_BYTES(out, n, 0x2E, 0x01, 0x02, 0x03, 0x00, 0xF9);
 }
 
 static void knob_pulses_are_paced_and_balanced(void)
@@ -627,17 +522,17 @@ static void knob_pulses_are_paced_and_balanced(void)
     app_start();
     INJECT_CAN(0x206, 0x08, 0x93, 0x03);
     (void)run_ms(1);
-    CHECK_EQ(strip_periodic(out, sizeof(out)), 15); /* the first press only */
+    CHECK_EQ(uart_frames(out, sizeof(out)), KEY_FRAME); /* the first press only */
     (void)run_ms(39);
-    CHECK_EQ(strip_periodic(out, sizeof(out)), 15);
+    CHECK_EQ(uart_frames(out, sizeof(out)), KEY_FRAME);
     (void)run_ms(1);
-    CHECK_EQ(strip_periodic(out, sizeof(out)), 30); /* its release, 40 ms later */
+    CHECK_EQ(uart_frames(out, sizeof(out)), 2u * KEY_FRAME); /* its release, 40 ms later */
     (void)run_ms(400);
-    size_t n = strip_periodic(out, sizeof(out));
-    CHECK_EQ(n, 6u * 15u);
+    size_t n = uart_frames(out, sizeof(out));
+    CHECK_EQ(n, 6u * KEY_FRAME);
     for (unsigned i = 0u; i < 6u; i++) {
-        CHECK_EQ(out[i * 15u + 6u], i % 2u == 0u ? 0x01 : 0x00);
-        CHECK_EQ(out[i * 15u + 7u], i % 2u == 0u ? 0x01 : 0x00);
+        CHECK_EQ(KEY_CODE(out, i), 0x01); /* volume up */
+        CHECK_EQ(KEY_STATE(out, i), i % 2u == 0u ? 0x01 : 0x00);
     }
 }
 
@@ -650,14 +545,15 @@ static void key_flood_cannot_leave_a_press_without_its_release(void)
         INJECT_CAN(0x206, 0x08, 0x93, 0x08);
     }
     (void)run_ms(3000);
-    size_t n = strip_periodic(out, sizeof(out));
+    size_t n = uart_frames(out, sizeof(out));
     CHECK(n > 0u);
-    CHECK_EQ(n % 15u, 0);
-    CHECK_EQ(out[n - 15u + 7u], 0x00); /* the final frame is a release */
+    CHECK_EQ(n % KEY_FRAME, 0);
+    size_t frames = n / KEY_FRAME;
+    CHECK_EQ(KEY_STATE(out, frames - 1u), 0x00); /* the final frame is a release */
 
     int balance = 0;
-    for (size_t i = 0u; i < n; i += 15u) {
-        balance += out[i + 7u] != 0u ? 1 : -1;
+    for (size_t i = 0u; i < frames; i++) {
+        balance += KEY_STATE(out, i) != 0u ? 1 : -1;
         CHECK(balance == 0 || balance == 1);
     }
     CHECK_EQ(balance, 0);
@@ -672,7 +568,7 @@ static void full_uart_never_cuts_a_frame(void)
     (void)run_ms(1000);
     host_uart_set_full(false);
     (void)run_ms(1000);
-    (void)strip_periodic(out, sizeof(out)); /* asserts frame alignment */
+    (void)uart_frames(out, sizeof(out)); /* asserts frame alignment */
 }
 
 static void reverse_follows_the_car_to_the_output(void)
@@ -856,7 +752,7 @@ static void sleep_can_be_disabled(void)
 {
     static const app_config_t NO_SLEEP = {
         .vehicle = &astra_h_ms_decoder,
-        .headunit = &hiworld_protocol,
+        .headunit = &raise_protocol,
         .can_listen_only = true,
         .sleep_enabled = false,
     };
@@ -874,7 +770,7 @@ static void clock_wraparound_is_harmless(void)
     host_uart_output_clear();
     INJECT_CAN(0x206, 0x01, 0x91, 0x00);
     CHECK(run_ms(1000)); /* crosses zero */
-    CHECK(strip_periodic(out, sizeof(out)) > 0u);
+    CHECK(uart_frames(out, sizeof(out)) > 0u);
 }
 
 void run_astra_h_tests(void)
@@ -911,14 +807,7 @@ void run_integration_tests(void)
 {
     RUN(can_is_configured_silent_at_the_exact_bitrate);
     RUN(can_init_is_retried_after_failure);
-    RUN(beacons_version_until_the_head_unit_answers);
-    RUN(handshake_gets_an_immediate_ack_then_heartbeat);
-    RUN(repeated_handshake_does_not_resend_the_version);
-    RUN(head_unit_reboot_triggers_a_resync);
-    RUN(version_query_is_answered);
-    RUN(unknown_and_corrupt_downlink_is_ignored);
     RUN(steering_key_reaches_the_uart_exactly);
-    RUN(keys_work_without_any_handshake);
     RUN(knob_pulses_are_paced_and_balanced);
     RUN(key_flood_cannot_leave_a_press_without_its_release);
     RUN(full_uart_never_cuts_a_frame);

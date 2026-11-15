@@ -39,7 +39,7 @@ All at the box's connector. About **52 frames per second**, measured with the ke
 | `0x4EC` | 2 | Coolant, °C + 40. Only valid when byte 1 is `07` | Reported; rose as the engine warmed |
 | `0x4E8` | 6 | **Reverse:** mask `0x04`. `01` when standing still | **Measured**: the camera works from it |
 | `0x4E8` | 2–3 | RPM × 4: about 850 at idle | Measured, looks right |
-| `0x4E8` | 4 | Speed, unit unconfirmed | Reported, sent to the head unit |
+| `0x4E8` | 4 | Speed, unit unconfirmed | Reported. Not used: the head unit showed nothing for it |
 | `0x450` | 3 | **Lights:** `00` off, `80` when they come on. With lights on, follows the dash wheel from `01` to `FF` | **Measured.** Not in any published source |
 | `0x683` | 2 | Outside temperature as displayed: (°C + 40) × 2 | Reported; plausible on the car |
 | `0x180` | 2–6 | Clock, see [below](#other-published-frames) | Reported |
