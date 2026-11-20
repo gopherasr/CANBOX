@@ -41,6 +41,11 @@
  * be watched at all times. Delete this line to get the outside temperature back. */
 #define BOARD_HU_TEMP_IS_COOLANT 1
 
+/* Uncommented, the left scroll wheel also scrolls on the head unit (keys 09 and 08). Off
+ * since 2026-11-20 as not needed. The wheel still drives the car's own menu either way.
+ * #define BOARD_LEFT_SCROLL_KEYS 1
+ */
+
 /* For testing only: uncommented, the left lower steering wheel button sends a different
  * key code on each press. On 2026-11-06, codes 0A to 30 gave no voice assistant on the
  * head unit's RZC -> Opel -> Astra H setting.

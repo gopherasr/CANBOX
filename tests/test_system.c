@@ -506,14 +506,14 @@ static void steering_key_reaches_the_uart_exactly(void)
     INJECT_CAN(0x206, 0x01, 0x91, 0x00);
     (void)run_ms(1);
     size_t n = uart_frames(out, sizeof(out));
-    /* 2E 01 02 | NEXT=03 pressed=01 | (01 + 02 + 03 + 01) ^ FF = F8 */
-    CHECK_BYTES(out, n, 0x2E, 0x01, 0x02, 0x03, 0x01, 0xF8);
+    /* 2E 01 02 | NEXT=04 pressed=01 | (01 + 02 + 04 + 01) ^ FF = F7 */
+    CHECK_BYTES(out, n, 0x2E, 0x01, 0x02, 0x04, 0x01, 0xF7);
 
     host_uart_output_clear();
     INJECT_CAN(0x206, 0x00, 0x91, 0x03);
     (void)run_ms(50);
     n = uart_frames(out, sizeof(out));
-    CHECK_BYTES(out, n, 0x2E, 0x01, 0x02, 0x03, 0x00, 0xF9);
+    CHECK_BYTES(out, n, 0x2E, 0x01, 0x02, 0x04, 0x00, 0xF8);
 }
 
 static void knob_pulses_are_paced_and_balanced(void)

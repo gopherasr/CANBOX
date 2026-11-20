@@ -54,6 +54,10 @@ void raise_set_steering_sweep_test(bool enabled);
  * the head unit does with each. Enabled by BOARD_KEY_SCAN_TEST. */
 void raise_set_key_scan_test(bool enabled);
 
+/* Send the left scroll wheel to the head unit as keys 09 (up) and 08 (down). Off unless
+ * enabled, by BOARD_LEFT_SCROLL_KEYS. The wheel still drives the car's own menu either way. */
+void raise_set_left_scroll_keys(bool enabled);
+
 /* Send the engine (coolant) temperature in the head unit's outside temperature field,
  * instead of the outside temperature. Enabled by BOARD_HU_TEMP_IS_COOLANT. */
 void raise_set_temp_shows_coolant(bool enabled);

@@ -16,8 +16,9 @@ Head unit setting: **RZC → Opel → Astra H → 2008-2010** ([Raise protocol](
 | Feature | Status |
 |---|---|
 | Head unit on and off with the key | **Works** |
-| Volume, next, previous, mute, scroll | **Works** |
-| Phone button | Worked; not pressed since the last flash |
+| Volume, mute, phone | **Works** |
+| Next, previous | **Works.** Swapped on 2026-11-20 as they were the wrong way round; not yet tried in the car |
+| Left scroll wheel | Turned off (`BOARD_LEFT_SCROLL_KEYS` turns it back on). Still drives the car's own menu |
 | Reverse camera | **Works** |
 | Temperature on the head unit | **Works.** Now set to show engine temperature, not yet tried in the car |
 | Text on the car's display | **Works.** `GopheRAS` once at each key-on; once-only mode not yet tried in the car |

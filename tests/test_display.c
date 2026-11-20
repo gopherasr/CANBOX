@@ -737,15 +737,15 @@ static void held_button_survives_a_flood_of_wheel_steps(void)
     run_car_on(2000u);
 
     const uint8_t *output = host_uart_output(&length);
-    /* Next pressed, six of the seven volume steps (one refused to keep room), next released. */
+    /* Next (04) pressed, six of the seven volume steps (one refused to keep room), next released. */
     CHECK_EQ(length, 14u * RAISE_KEY_FRAME_SIZE);
-    CHECK_EQ(output[3], 0x03);
+    CHECK_EQ(output[3], 0x04);
     CHECK_EQ(output[4], RAISE_KEY_PRESSED);
     for (size_t i = 1u; i < 13u; i++) {
         CHECK_EQ(output[i * RAISE_KEY_FRAME_SIZE + 3u], 0x01);
         CHECK_EQ(output[i * RAISE_KEY_FRAME_SIZE + 4u], (i % 2u == 1u) ? RAISE_KEY_PRESSED : RAISE_KEY_RELEASED);
     }
-    CHECK_EQ(output[13u * RAISE_KEY_FRAME_SIZE + 3u], 0x03);
+    CHECK_EQ(output[13u * RAISE_KEY_FRAME_SIZE + 3u], 0x04);
     CHECK_EQ(output[13u * RAISE_KEY_FRAME_SIZE + 4u], RAISE_KEY_RELEASED);
 
     /* And the queue still works afterwards. */
@@ -787,7 +787,7 @@ static void key_scan_test_moves_to_a_new_code_after_each_press(void)
     run_car_on(60u);
     host_inject_can(0x206, sizeof(other_release), other_release);
     run_car_on(60u);
-    CHECK_EQ(host_uart_output(&length)[3], 0x03);
+    CHECK_EQ(host_uart_output(&length)[3], 0x04);
     raise_set_key_scan_test(false);
 }
 
@@ -891,7 +891,7 @@ static void raise_repeats_a_held_button_until_release(void)
     run_car_on(50u);
     const uint8_t *output = host_uart_output(&length);
     CHECK_EQ(length, 4u * RAISE_KEY_FRAME_SIZE);
-    CHECK_EQ(output[0u * RAISE_KEY_FRAME_SIZE + 3u], 0x03);
+    CHECK_EQ(output[0u * RAISE_KEY_FRAME_SIZE + 3u], 0x04);
     CHECK_EQ(output[0u * RAISE_KEY_FRAME_SIZE + 4u], RAISE_KEY_PRESSED);
     CHECK_EQ(output[1u * RAISE_KEY_FRAME_SIZE + 4u], RAISE_KEY_HELD);
     CHECK_EQ(output[2u * RAISE_KEY_FRAME_SIZE + 4u], RAISE_KEY_HELD);
@@ -911,13 +911,14 @@ static void raise_wheel_buttons_reach_the_head_unit_as_recorded(void)
     } CASES[] = {
         { { 0x08, 0x93, 0x01 }, 0x01 }, /* volume up */
         { { 0x08, 0x93, 0xFF }, 0x02 }, /* volume down */
-        { { 0x01, 0x91, 0x00 }, 0x03 }, /* right up: next */
-        { { 0x01, 0x92, 0x00 }, 0x04 }, /* right down: previous */
+        { { 0x01, 0x91, 0x00 }, 0x04 }, /* right up: next */
+        { { 0x01, 0x92, 0x00 }, 0x03 }, /* right down: previous */
         { { 0x01, 0x82, 0x00 }, 0x05 }, /* left lower: phone */
         { { 0x01, 0x81, 0x00 }, 0x07 }, /* left upper: mute */
-        { { 0x08, 0x83, 0x01 }, 0x09 }, /* left scroll up */
-        { { 0x08, 0x83, 0xFF }, 0x08 }, /* left scroll down */
+        { { 0x08, 0x83, 0x01 }, 0x09 }, /* left scroll up, when enabled */
+        { { 0x08, 0x83, 0xFF }, 0x08 }, /* left scroll down, when enabled */
     };
+    raise_set_left_scroll_keys(true);
     for (size_t i = 0u; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
         size_t length = 0u;
         start_raise();
@@ -928,6 +929,29 @@ static void raise_wheel_buttons_reach_the_head_unit_as_recorded(void)
         CHECK_EQ(output[3], CASES[i].code);
         CHECK_EQ(output[4], RAISE_KEY_PRESSED);
     }
+    raise_set_left_scroll_keys(false);
+}
+
+static void left_scroll_wheel_sends_nothing_unless_enabled(void)
+{
+    const uint8_t up[] = { 0x08, 0x83, 0x01 };
+    const uint8_t down[] = { 0x08, 0x83, 0xFF };
+    const uint8_t next[] = { 0x01, 0x91, 0x00 };
+    size_t length = 0u;
+
+    raise_set_left_scroll_keys(false);
+    start_raise();
+    host_inject_can(0x206, sizeof(up), up);
+    run_car_on(200u);
+    host_inject_can(0x206, sizeof(down), down);
+    run_car_on(200u);
+    (void)host_uart_output(&length);
+    CHECK_EQ(length, 0u);
+
+    /* The other buttons still work. */
+    host_inject_can(0x206, sizeof(next), next);
+    run_car_on(10u);
+    CHECK_EQ(host_uart_output(&length)[3], 0x04);
 }
 
 static void raise_volume_step_is_followed_by_a_release(void)
@@ -1174,6 +1198,7 @@ void run_display_tests(void)
     RUN(nothing_is_sent_without_a_steering_reading);
     RUN(raise_repeats_a_held_button_until_release);
     RUN(raise_wheel_buttons_reach_the_head_unit_as_recorded);
+    RUN(left_scroll_wheel_sends_nothing_unless_enabled);
     RUN(raise_volume_step_is_followed_by_a_release);
     RUN(raise_sends_nothing_with_no_key);
     RUN(raise_message_differs_from_the_recording_only_in_the_word);

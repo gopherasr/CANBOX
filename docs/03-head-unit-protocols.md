@@ -41,15 +41,19 @@ The box answers every valid frame from the head unit with one byte, `FF`. Grade:
 |---|---|---|---|
 | Volume up | `93`, `01` | `01` | Volume up |
 | Volume down | `93`, `FF` | `02` | Volume down |
-| Right up | `91` | `03` | Next |
-| Right down | `92` | `04` | Previous |
+| Right up | `91` | `04` | Next |
+| Right down | `92` | `03` | Previous |
 | Left lower | `82` | `05` | Phone |
 | Left upper | `81` | `07` | Mute |
-| Left scroll up | `83`, `01` | `09` | Scroll |
-| Left scroll down | `83`, `FF` | `08` | Scroll |
+| Left scroll up | `83`, `01` | `09` | Scroll. **Off:** see below |
+| Left scroll down | `83`, `FF` | `08` | Scroll. **Off:** see below |
 | Left knob press | `84` | None | The Raise box sends nothing for it |
 
-The left button and scroll directions come from the order they were pressed in the photos.
+The left button and scroll directions come from the order they were pressed in the photos. The photos gave `03` for right up and
+`04` for right down, but in the car that made next and previous work the wrong way round, so they were swapped on 2026-11-20.
+
+**The left scroll wheel is not sent to the head unit** since 2026-11-20, as it was not needed. It still drives the car's own menu.
+To send it again, uncomment `BOARD_LEFT_SCROLL_KEYS` in `board.h`.
 
 **Holding the volume wheel speeds it up.** A feature of this firmware, not the Raise box. The car repeats the wheel frame every
 300 ms while held (measured, 290 to 310 ms). So the firmware sends 1 step per repeat, 2 after 2 s, and 3 after 4 s. Hand-turned

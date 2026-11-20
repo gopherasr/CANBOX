@@ -53,12 +53,15 @@ static const uint8_t VERSION[] = "G-OP-RZ-55-0002-B1";
 static const uint8_t KEY_CODES[VKEY_COUNT] = {
     [VKEY_VOL_UP]   = 0x01u,
     [VKEY_VOL_DOWN] = 0x02u,
-    [VKEY_NEXT]     = 0x03u, /* right up */
-    [VKEY_PREV]     = 0x04u, /* right down */
+    /* Right upper and lower. Sent as 03 and 04 until 2026-11-20, as read from the Raise
+     * box's log, but in the car that made them work the wrong way round. */
+    [VKEY_NEXT]     = 0x04u, /* right up */
+    [VKEY_PREV]     = 0x03u, /* right down */
     [VKEY_SOURCE]   = 0x07u, /* left upper */
     [VKEY_MUTE]     = 0x05u, /* left lower: phone */
     /* Left scroll wheel. Which direction is which comes from the order of the presses
-     * (up, then down), which the user was not certain of. */
+     * (up, then down), which the user was not certain of. Only sent when enabled with
+     * raise_set_left_scroll_keys: off on this car since 2026-11-20. */
     [VKEY_SCROLL_UP]   = 0x09u,
     [VKEY_SCROLL_DOWN] = 0x08u,
 };
@@ -103,6 +106,7 @@ static struct {
 static bool s_steering_sweep_test;
 static bool s_key_scan_test;
 static bool s_temp_shows_coolant;
+static bool s_left_scroll_keys;
 
 /* Codes for the key scan test. 0C and 0A first: published as a microphone key and a phone
  * key on other cars. 01 to 09 are already known here. */
@@ -238,6 +242,11 @@ void raise_set_key_scan_test(bool enabled)
     s_key_scan_test = enabled;
 }
 
+void raise_set_left_scroll_keys(bool enabled)
+{
+    s_left_scroll_keys = enabled;
+}
+
 static void send_key(vehicle_key_t key, uint8_t status)
 {
     uint8_t frame[RAISE_KEY_FRAME_SIZE];
@@ -258,6 +267,9 @@ static void raise_key_event(vehicle_key_t key, bool pressed)
     uint8_t free_slots = (uint8_t)((s.key_tail - s.key_head - 1u) & (KEY_QUEUE_SIZE - 1u));
 
     if (key >= VKEY_COUNT || KEY_CODES[key] == 0u) {
+        return;
+    }
+    if (!s_left_scroll_keys && (key == VKEY_SCROLL_UP || key == VKEY_SCROLL_DOWN)) {
         return;
     }
     uint16_t key_bit = (uint16_t)(1u << key);

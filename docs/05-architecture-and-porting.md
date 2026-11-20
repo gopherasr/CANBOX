@@ -150,6 +150,7 @@ script mistakes, and nothing about runtime behaviour. Testing the port itself re
 | `BOARD_DISPLAY_TEXT` | `GopheRAS` | Startup message, up to 8 characters, sent to the car's display once at each key-on. Remove it and the box sends no messages, though it still acknowledges frames |
 | `BOARD_HU_TEMP_IS_COOLANT` | On | The head unit's outside temperature shows the engine temperature instead |
 | `BOARD_STEERING_SWEEP_TEST` | Off | Sweeps the guide lines in reverse. Never while driving |
+| `BOARD_LEFT_SCROLL_KEYS` | Off | The left scroll wheel also scrolls on the head unit |
 | `BOARD_KEY_SCAN_TEST` | Off | Left lower button tries a new key code on each press |
 | `APP_BUS_IDLE_SLEEP_MS` | 60000 | Silence before sleeping |
 | `APP_ACC_OFF_DELAY_MS` | 5000 | ACC hold after ignition off |

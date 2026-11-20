@@ -89,7 +89,7 @@ Grade: **Measured.** Agrees with JJToB and EHU32.
 |---|---|---|---|
 | `0x81` | Left upper | `SOURCE` | Mute |
 | `0x82` | Left lower | `MUTE` | Phone |
-| `0x83` | Left wheel | `SCROLL_UP`, `SCROLL_DOWN` | Scroll. Also still drives the car's own menu |
+| `0x83` | Left wheel | `SCROLL_UP`, `SCROLL_DOWN` | Nothing: off unless `BOARD_LEFT_SCROLL_KEYS`. Drives the car's own menu |
 | `0x84` | Left wheel press | None | The Raise box sent nothing |
 | `0x91` | Right upper | `NEXT` | Next |
 | `0x92` | Right lower | `PREV` | Previous |

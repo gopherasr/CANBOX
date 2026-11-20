@@ -39,6 +39,9 @@ int main(void)
 #ifdef BOARD_HU_TEMP_IS_COOLANT
     raise_set_temp_shows_coolant(true);
 #endif
+#ifdef BOARD_LEFT_SCROLL_KEYS
+    raise_set_left_scroll_keys(true);
+#endif
 #ifdef BOARD_KEY_SCAN_TEST
     raise_set_key_scan_test(true);
 #endif
