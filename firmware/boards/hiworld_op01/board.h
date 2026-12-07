@@ -90,6 +90,18 @@
 #define BOARD_SLEEP_LOW_PINS { \
     BOARD_PIN('B', 4), BOARD_PIN('B', 5), BOARD_PIN('B', 6), BOARD_PIN('C', 15) }
 
+/* Pins switched to analog mode for sleep, one bit per pin. Analog mode turns the input
+ * Schmitt trigger off, "providing zero consumption" (RM0008 9.1.10), while a digital
+ * input left floating can sit between levels or toggle on noise and draw current. ST's
+ * own Stop-mode figures are measured this way (AN2629). These are exactly the pins the
+ * stock firmware kept in analog mode (captures/probe.log, 2026-11-05), so it is known to
+ * be safe on this board. Every pin it used stays as it is: the UART (PA2, PA3), SWD
+ * (PA13, PA14), CAN (PB8, PB9), the outputs (PB4-6, PB12, PC15) and PC14. The CAN RX pin
+ * can never be analog: it has to see the wake-up edge. */
+#define BOARD_SLEEP_ANALOG_A 0x9FF3u
+#define BOARD_SLEEP_ANALOG_B 0xEC8Fu
+#define BOARD_SLEEP_ANALOG_C 0x3FFFu
+
 /* ---- UART to the head unit ------------------------------------------------ */
 /* 1 = USART1 (PA9/PA10), 2 = USART2 (PA2/PA3), 3 = USART3 (PB10/PB11).
  * From the stock firmware: USART2 at 38400 baud. */

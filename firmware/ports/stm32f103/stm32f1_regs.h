@@ -53,6 +53,7 @@ typedef struct {
 #define GPIO_PORT(index) ((gpio_regs_t *)(0x40010800UL + 0x400UL * (uint32_t)(index)))
 
 /* A CRL/CRH nibble: CNF[1:0] MODE[1:0] */
+#define GPIO_CFG_ANALOG         0x0u
 #define GPIO_CFG_INPUT_FLOATING 0x4u
 #define GPIO_CFG_INPUT_PULL     0x8u /* direction comes from the ODR bit */
 #define GPIO_CFG_OUTPUT_PP_2MHZ 0x2u
@@ -167,8 +168,11 @@ typedef struct {
 #define SCB_SCR     (*(reg32_t *)0xE000ED10UL)
 #define SCB_AIRCR_RESET    (0x05FA0000u | (1u << 2))
 #define SCB_SCR_SLEEPDEEP  (1u << 2)
-#define DBGMCU_CR   (*(reg32_t *)0xE0042004UL)
-#define DBGMCU_CR_IWDG_STOP (1u << 8)
+#define DBGMCU_CR   (*(reg32_t *)0xE0042004UL) /* only a power-on reset clears it */
+#define DBGMCU_CR_DBG_SLEEP   (1u << 0)
+#define DBGMCU_CR_DBG_STOP    (1u << 1)
+#define DBGMCU_CR_DBG_STANDBY (1u << 2)
+#define DBGMCU_CR_IWDG_STOP   (1u << 8)
 
 /* IRQ numbers (STM32F103 high density) */
 #define IRQ_EXTI0        6u

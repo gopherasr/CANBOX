@@ -435,23 +435,33 @@ static void send_raise_periodic(uint32_t now_ms)
 
 static void tick(const vehicle_state_t *state, bool bus_active, uint32_t now_ms)
 {
-    if (s.stopped || s.length == 0u) {
+    if (s.length == 0u) {
         return;
     }
 
-    if (s.state != STATE_IDLE) {
-        service_transfer(now_ms);
-        return;
-    }
-
-    /* Never be the node that keeps a sleeping car's bus awake. */
-    if (!bus_active || state->ignition == VEHICLE_IGN_OFF) {
+    /* Never be the node that keeps a sleeping car's bus awake. Only transmit while the
+     * car itself reports the key on: an unknown ignition (just woken, or its frame gone
+     * quiet) is treated as off. */
+    bool key_on = state->ignition == VEHICLE_IGN_ON || state->ignition == VEHICLE_IGN_RUNNING;
+    if (!bus_active || !key_on) {
         if (s.allowed) {
+            /* Drop a message halfway through and anything still waiting in a mailbox,
+             * so no frame goes out, or keeps retrying, once the car is off. */
+            hal_can_abort_transmit();
+            s.state = STATE_IDLE;
             s.allowed = false;
             s.off_since_ms = now_ms;
         } else if (s.shown && now_ms - s.off_since_ms >= SHOW_AGAIN_AFTER_OFF_MS) {
             s.shown = false;
         }
+        return;
+    }
+
+    if (s.stopped) {
+        return;
+    }
+    if (s.state != STATE_IDLE) {
+        service_transfer(now_ms);
         return;
     }
     if (s.once && s.shown) {

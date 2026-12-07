@@ -4,7 +4,8 @@ Each script explains its options at the top of its file.
 
 | Tool | What it does |
 |---|---|
-| `make_raw_flash.py` | Makes the OpenOCD script that flashes the box. The one tool you need |
+| `flash.py` | Flashes the box: builds, programs, checks every word, then restarts it. The one tool you need |
+| `make_raw_flash.py` | Makes the OpenOCD script that flashes the box, for flashing by hand. `flash.py` builds on it |
 | `car_monitor.py` | Shows what the box sees and does, live in the car, through an ST-Link |
 | `car_changes.py` | Prints each CAN message as it changes, to find a signal |
 | `car_wheel.py` | Logs the steering wheel buttons with timing |
@@ -18,6 +19,7 @@ Each script explains its options at the top of its file.
 
 | Script | What it does |
 |---|---|
+| `xpack/` | OpenOCD itself, which `flash.py` uses. Not in git: unzip [xPack OpenOCD](https://github.com/xpack-dev-tools/openocd-xpack/releases) here |
 | `interface.cfg` | ST-Link setup, used by all the others |
 | `probe.cfg` | Reads a stock box's hardware setup. Read-only |
 | `backup.cfg` | Tries to save the stock firmware. Read-only |

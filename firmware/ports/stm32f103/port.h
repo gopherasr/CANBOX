@@ -6,12 +6,17 @@
 
 #include "stm32f1_regs.h"
 
+/* Stops the compiler moving memory accesses across this point. A ring buffer shared
+ * with an interrupt needs it between filling a slot and publishing the new index,
+ * and between reading a slot and handing it back. */
+#define PORT_COMPILER_BARRIER() __asm__ volatile("" ::: "memory")
+
 #if defined(__arm__)
 #define PORT_WFI()         __asm__ volatile("wfi")
-#define PORT_DSB()         __asm__ volatile("dsb")
-#define PORT_ISB()         __asm__ volatile("isb")
-#define PORT_DISABLE_IRQ() __asm__ volatile("cpsid i")
-#define PORT_ENABLE_IRQ()  __asm__ volatile("cpsie i")
+#define PORT_DSB()         __asm__ volatile("dsb" ::: "memory")
+#define PORT_ISB()         __asm__ volatile("isb" ::: "memory")
+#define PORT_DISABLE_IRQ() __asm__ volatile("cpsid i" ::: "memory")
+#define PORT_ENABLE_IRQ()  __asm__ volatile("cpsie i" ::: "memory")
 #else /* compiled on the build machine by `make check-port` only */
 #define PORT_WFI()         ((void)0)
 #define PORT_DSB()         ((void)0)

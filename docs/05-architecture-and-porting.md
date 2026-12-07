@@ -49,7 +49,8 @@ in `update_outputs()` in `app.c`, whatever the protocol.
 in the normal build.
 
 **Sleep by restarting.** `hal_power_sleep_until_can_activity()` never returns. The independent watchdog cannot be
-stopped once started, and would keep interrupting Stop mode. A reset is the only thing that stops it, so sleep records a
+stopped once started and keeps running in Stop mode, so it would reset the chip out of its sleep. A reset is the only thing
+that stops it, so sleep records a
 flag in RAM that survives reset, resets, and only then enters Stop. On wake-up the chip resets again and boots normally.
 This has the further benefit that portable code has no "resume from sleep" path to get wrong.
 
@@ -156,6 +157,7 @@ script mistakes, and nothing about runtime behaviour. Testing the port itself re
 | `APP_ACC_OFF_DELAY_MS` | 5000 | ACC hold after ignition off |
 | `APP_IGNITION_WAIT_MS` | 2000 | With no ignition frame at all, wait this long before a live bus counts as key on |
 | `BOARD_SLEEP_LOW_PINS` | PB4, PB5, PB6, PC15 | Outputs held low while asleep |
+| `BOARD_SLEEP_ANALOG_A/B/C` | Every pin stock left unused | Pins switched to analog mode while asleep, one bit per pin, to save current. Copy them from the stock firmware's probe. The CAN RX pin cannot be one: it wakes the chip |
 | `APP_BUS_ACTIVE_WINDOW_MS` | 2000 | Bus counts as active for this long |
 | `SNIFFER_BAUD` | 230400 | Sniffer output speed |
 | `ASTRA_H_REVERSE_MASK` | `0x04` | In `astra_h_signals.h` |

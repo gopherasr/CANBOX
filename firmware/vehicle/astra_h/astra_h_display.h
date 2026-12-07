@@ -6,7 +6,8 @@
  *
  * This is the only code in the firmware that transmits on the car's bus. It only
  * sends to the display, plus 0x691 in the Raise format. It is deliberately timid:
- *   - it never transmits when the ignition is off or the bus is quiet
+ *   - it only transmits while the bus is awake and the car reports the key on; when
+ *     either stops, it drops whatever it has not sent yet
  *   - it stops for good if another node, such as a factory radio, sends on 0x6C1
  *   - it stops for good after repeated failures, rather than retry forever
  */

@@ -571,6 +571,27 @@ static void full_uart_never_cuts_a_frame(void)
     (void)uart_frames(out, sizeof(out)); /* asserts frame alignment */
 }
 
+/* A release that meets a full serial buffer is sent once there is room, never dropped:
+ * otherwise the head unit would go on holding the key. */
+static void key_release_survives_a_full_uart(void)
+{
+    uint8_t out[512];
+    app_start();
+    INJECT_CAN(0x206, 0x01, 0x91, 0x00); /* right upper pressed */
+    (void)run_ms(250);
+    host_uart_set_full(true);
+    INJECT_CAN(0x206, 0x00, 0x91, 0x00); /* released while nothing can be sent */
+    (void)run_ms(300);
+    host_uart_set_full(false);
+    (void)run_ms(300);
+    size_t frames = uart_frames(out, sizeof(out)) / KEY_FRAME;
+    CHECK(frames >= 2u);
+    CHECK_EQ(KEY_CODE(out, 0), 0x04);
+    CHECK_EQ(KEY_STATE(out, 0), 0x01);
+    CHECK_EQ(KEY_CODE(out, frames - 1u), 0x04);
+    CHECK_EQ(KEY_STATE(out, frames - 1u), 0x00);
+}
+
 static void reverse_follows_the_car_to_the_output(void)
 {
     app_start();
@@ -811,6 +832,7 @@ void run_integration_tests(void)
     RUN(knob_pulses_are_paced_and_balanced);
     RUN(key_flood_cannot_leave_a_press_without_its_release);
     RUN(full_uart_never_cuts_a_frame);
+    RUN(key_release_survives_a_full_uart);
     RUN(reverse_follows_the_car_to_the_output);
     RUN(lights_output_follows_0x450_as_measured_on_the_car);
     RUN(lights_output_turns_off_if_the_message_stops);

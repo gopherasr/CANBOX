@@ -41,7 +41,7 @@ the stock firmware is permanent.
 | ARM compiler | `arm-none-eabi-gcc` 9.2.1 |
 | Host compiler, for the tests | `gcc` 9.4.0 |
 | Make | GNU Make 4.2.1 |
-| OpenOCD | [xPack OpenOCD](https://github.com/xpack-dev-tools/openocd-xpack/releases) 0.12.0-7 |
+| OpenOCD | [xPack OpenOCD](https://github.com/xpack-dev-tools/openocd-xpack/releases) 0.12.0-7. Unzip it into `tools/openocd/xpack`, so that `tools/openocd/xpack/bin/openocd.exe` exists |
 | Python | 3.14 (`py` on Windows, `python3` elsewhere) |
 | Debug probe | ST-Link V2 clone, firmware V2J38S7 |
 
@@ -52,7 +52,8 @@ the stock firmware is permanent.
 | `BOARD_DISPLAY_TEXT "GopheRAS"` | Startup message on the car's display, up to 8 characters. Delete the line to send nothing |
 | `BOARD_HU_TEMP_IS_COOLANT` | The head unit shows engine temperature. Delete the line for outside temperature |
 
-**3. Build.** The result is `build/hiworld_op01/canbox.bin`, about 8 KB:
+**3. Build**, in WSL. The result is `build/hiworld_op01/canbox.bin`, about 8 KB. The flash script in step 5 also builds it, so you can
+skip this:
 
 ```sh
 make test       # optional
@@ -63,21 +64,16 @@ make firmware
 **never both**: the ST-Link's 3.3V wire on the desk, or the car with the key on and **no 3.3V wire**. The chip sleeps after 60 seconds
 without CAN traffic, so on the desk flash within a minute of plugging in.
 
-**5. Flash:**
+**5. Flash**, from Windows:
 
 ```sh
-py tools/make_raw_flash.py build/hiworld_op01/canbox.bin raw_flash_run.cfg
-openocd -f tools/openocd/interface.cfg -f raw_flash_run.cfg
+py tools/flash.py
 ```
 
-It should end with `Done`. `init mode failed` means the chip is asleep or unpowered: replug and retry.
-
-**6. Check and restart.** Replace `7816` with your `canbox.bin` size in bytes, then compare the two files' SHA-256 hashes
-(`sha256sum`, or `certutil -hashfile <file> SHA256` on Windows):
-
-```sh
-openocd -f tools/openocd/interface.cfg -c init -c "catch {halt}" -c "dump_image readback.bin 0x08000000 7816" -c "mww 0xE000EDF0 0xA05F0000" -c "mww 0xE000ED0C 0x05FA0004" -c shutdown
-```
+It builds `canbox.bin`, programs it, reads all of it back to compare with the file, and only then restarts the box. It should end with
+`The box restarted and is running the new firmware` and `Done`. If the chip is asleep, it keeps trying for two minutes: replug the
+ST-Link's USB, or turn the key on in the car. If the check fails, it leaves the box unable to start rather than running a damaged image:
+run it again. Flashing by hand is in [04-programming.md](docs/04-programming.md).
 
 ## Documentation
 

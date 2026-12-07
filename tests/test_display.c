@@ -1175,6 +1175,119 @@ static void without_its_crystal_the_box_only_listens(void)
     CHECK(!host_can_config()->listen_only);
 }
 
+/* The bus awake but no ignition frame at all: just woken, or the frame has gone quiet.
+ * That is not "key on", so nothing is sent. */
+static void silent_while_the_ignition_is_unknown(void)
+{
+    const uint8_t outdoor[] = { 0x46, 0x01, 0x60 }; /* keeps the bus awake, says nothing about the key */
+    start("Welcome");
+    for (uint32_t i = 0u; i < 20000u; i++) {
+        if (i % 100u == 0u) {
+            host_inject_can(0x683, sizeof(outdoor), outdoor);
+        }
+        host_advance_ms(1u);
+        (void)app_step();
+    }
+    CHECK_EQ(app_vehicle_state()->ignition, VEHICLE_IGN_UNKNOWN);
+    CHECK_EQ(host_can_tx_count(), 0);
+}
+
+/* The key goes off between the first frame and the display's answer: the message is
+ * dropped there, and a late answer does not restart it. */
+static void key_off_mid_message_stops_it(void)
+{
+    const uint8_t ignition_off[] = { 0x46, 0x00, 0x00, 0x00 };
+    start("Welcome");
+    run_car_on(START_DELAY + 1u);
+    CHECK_EQ(host_can_tx_count(), 1);
+    uint32_t aborts = host_can_tx_aborts();
+
+    host_inject_can(0x4ED, sizeof(ignition_off), ignition_off);
+    host_advance_ms(1u);
+    (void)app_step();
+    CHECK_EQ(host_can_tx_aborts(), aborts + 1u);
+
+    flow_control(0x30, 0, 0);
+    for (uint32_t i = 0u; i < 1000u; i++) {
+        if (i % 100u == 0u) {
+            host_inject_can(0x4ED, sizeof(ignition_off), ignition_off);
+        }
+        host_advance_ms(1u);
+        (void)app_step();
+    }
+    CHECK_EQ(host_can_tx_count(), 1);
+    CHECK(!astra_h_display_stopped());
+}
+
+/* A controller that did not start is never handed a frame. */
+static void nothing_is_queued_while_can_is_down(void)
+{
+    static app_config_t config;
+    config.vehicle = &astra_h_ms_decoder;
+    config.headunit = &raise_protocol;
+    config.vehicle_output = astra_h_display_output_raise_startup("GopheRAS");
+    config.can_listen_only = false;
+    config.sleep_enabled = false;
+    host_reset();
+    host_can_set_init_result(false);
+    app_init(&config);
+    run_with_key(true, 20000u);
+    CHECK(host_can_init_calls() > 1u); /* still retrying */
+    CHECK_EQ(host_can_tx_count(), 0);
+}
+
+/* Whatever the head unit sends, valid frames of every command or line noise, none of it
+ * reaches the car's bus: the serial side has no path to CAN. */
+static void feed_head_unit_traffic(void)
+{
+    uint32_t seed = 12345u;
+    for (unsigned cmd = 0u; cmd < 256u; cmd++) {
+        uint8_t data[16];
+        uint8_t frame[16 + RAISE_FRAME_OVERHEAD];
+        uint8_t len = (uint8_t)(cmd % 16u);
+        for (uint8_t i = 0u; i < len; i++) {
+            seed = seed * 1103515245u + 12345u;
+            data[i] = (uint8_t)(seed >> 16);
+        }
+        size_t size = raise_build_frame((uint8_t)cmd, data, len, frame, sizeof(frame));
+        host_inject_uart(frame, size);
+        uint8_t noise[8];
+        for (size_t i = 0u; i < sizeof(noise); i++) {
+            seed = seed * 1103515245u + 12345u;
+            noise[i] = (uint8_t)(seed >> 16);
+        }
+        host_inject_uart(noise, sizeof(noise));
+        run_with_key(true, 5u);
+        host_uart_output_clear();
+    }
+}
+
+static void head_unit_traffic_never_reaches_the_bus(void)
+{
+    static app_config_t config;
+    config.vehicle = &astra_h_ms_decoder;
+    config.headunit = &raise_protocol;
+    config.vehicle_output = NULL; /* BOARD_DISPLAY_TEXT deleted */
+    config.can_listen_only = false;
+    config.sleep_enabled = false;
+    host_reset();
+    app_init(&config);
+    feed_head_unit_traffic();
+    run_with_key(true, 10000u);
+    CHECK_EQ(host_can_tx_count(), 0);
+
+    /* With the startup message, once it is out the box stays silent whatever arrives. */
+    start_startup_message();
+    run_with_key(true, START_DELAY + 1u);
+    flow_control(0x30, 0x00, 0x02);
+    run_with_key(true, 50u);
+    CHECK_EQ(host_can_tx_count(), 11u);
+    host_can_tx_clear();
+    feed_head_unit_traffic();
+    run_with_key(true, 10000u);
+    CHECK_EQ(host_can_tx_count(), 0);
+}
+
 void run_display_tests(void)
 {
     RUN(startup_message_is_sent_once_then_the_box_is_silent);
@@ -1232,4 +1345,8 @@ void run_display_tests(void)
     RUN(radio_appearing_mid_message_stops_it);
     RUN(busy_mailboxes_delay_but_do_not_lose_frames);
     RUN(only_ever_transmits_to_the_display);
+    RUN(silent_while_the_ignition_is_unknown);
+    RUN(key_off_mid_message_stops_it);
+    RUN(nothing_is_queued_while_can_is_down);
+    RUN(head_unit_traffic_never_reaches_the_bus);
 }

@@ -119,6 +119,7 @@ bool hal_uart_write(const uint8_t *data, size_t len)
         s_tx[head] = data[i];
         head = (head + 1u) & (TX_BUFFER_SIZE - 1u);
     }
+    PORT_COMPILER_BARRIER(); /* the bytes are in place before the ISR can see them */
     s_tx_head = head;
 
     /* Masked because the ISR also read-modify-writes CR1. */
@@ -135,6 +136,7 @@ bool hal_uart_read(uint8_t *byte)
         return false;
     }
     *byte = s_rx[tail];
+    PORT_COMPILER_BARRIER();
     s_rx_tail = (tail + 1u) & (RX_BUFFER_SIZE - 1u);
     return true;
 }

@@ -247,19 +247,24 @@ void raise_set_left_scroll_keys(bool enabled)
     s_left_scroll_keys = enabled;
 }
 
-static void send_key(vehicle_key_t key, uint8_t status)
+/* Returns false if the serial buffer had no room, so the caller can try again. */
+static bool send_key(vehicle_key_t key, uint8_t status)
 {
     uint8_t frame[RAISE_KEY_FRAME_SIZE];
     uint8_t code = KEY_CODES[key];
+    bool scanning = s_key_scan_test && key == VKEY_MUTE;
 
-    if (s_key_scan_test && key == VKEY_MUTE) {
+    if (scanning) {
         code = KEY_SCAN_CODES[s.key_scan_index];
-        if (status == RAISE_KEY_RELEASED) {
-            s.key_scan_index = (uint8_t)((s.key_scan_index + 1u) % sizeof(KEY_SCAN_CODES));
-        }
     }
     size_t size = raise_build_key_frame(code, status, frame, sizeof(frame));
-    (void)hal_uart_write(frame, size);
+    if (!hal_uart_write(frame, size)) {
+        return false;
+    }
+    if (scanning && status == RAISE_KEY_RELEASED) {
+        s.key_scan_index = (uint8_t)((s.key_scan_index + 1u) % sizeof(KEY_SCAN_CODES));
+    }
+    return true;
 }
 
 static void raise_key_event(vehicle_key_t key, bool pressed)
@@ -307,7 +312,7 @@ static void raise_tick(const vehicle_state_t *state, uint32_t now_ms)
     if (s.key_tail == s.key_head) {
         /* A held button: the Raise box keeps sending state 02 until the release. */
         if (s.held_key != VKEY_NONE && now_ms - s.last_key_ms >= KEY_HOLD_REPEAT_MS) {
-            send_key(s.held_key, RAISE_KEY_HELD);
+            (void)send_key(s.held_key, RAISE_KEY_HELD); /* a missed repeat is harmless */
             s.last_key_ms = now_ms;
         }
         return;
@@ -316,7 +321,11 @@ static void raise_tick(const vehicle_state_t *state, uint32_t now_ms)
         return;
     }
     const vehicle_key_event_t *event = &s.key_queue[s.key_tail];
-    send_key(event->key, event->pressed ? RAISE_KEY_PRESSED : RAISE_KEY_RELEASED);
+    /* Never drop a press or a release: a lost release would leave the head unit holding
+     * the key, the volume for one. With no room now, it stays queued for a later pass. */
+    if (!send_key(event->key, event->pressed ? RAISE_KEY_PRESSED : RAISE_KEY_RELEASED)) {
+        return;
+    }
     s.held_key = event->pressed ? event->key : VKEY_NONE;
     s.key_tail = (uint8_t)((s.key_tail + 1u) & (KEY_QUEUE_SIZE - 1u));
     s.key_sent_once = true;

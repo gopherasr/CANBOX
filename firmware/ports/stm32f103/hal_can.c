@@ -12,6 +12,7 @@ static volatile uint32_t s_rx_head; /* written by the ISR */
 static volatile uint32_t s_rx_tail; /* written by the main loop */
 static volatile hal_can_stats_t s_stats;
 static bool s_listen_only;
+static bool s_ready; /* started and on the bus: the only state in which a frame may be queued */
 
 static bool wait_inak(uint32_t expected)
 {
@@ -56,11 +57,14 @@ bool hal_can_init(const hal_can_config_t *config)
 {
     can_timing_t timing;
 
+    s_ready = false;
     if (!can_timing_calc(port_pclk1_hz, config->bitrate, &timing)) {
         return false;
     }
 
     RCC->APB1ENR |= RCC_APB1ENR_CAN1EN;
+    /* Nothing queued before a restart may go out after it. */
+    CAN1->TSR = CAN_TSR_ABRQ_ALL;
     configure_pins();
 
     CAN1->MCR = CAN_MCR_INRQ; /* also clears the SLEEP bit set by a chip reset */
@@ -90,7 +94,8 @@ bool hal_can_init(const hal_can_config_t *config)
     /* Leaving init mode needs 11 recessive bits. If this fails the transceiver
      * or the pin choice is wrong; the application retries periodically. */
     CAN1->MCR &= ~CAN_MCR_INRQ;
-    return wait_inak(0u);
+    s_ready = wait_inak(0u);
+    return s_ready;
 }
 
 #define RFOM_WAIT_LOOPS 1000u /* far longer than a release takes; never hang in an interrupt */
@@ -146,13 +151,16 @@ bool hal_can_receive(can_frame_t *frame)
         return false;
     }
     *frame = s_rx_queue[tail];
+    PORT_COMPILER_BARRIER(); /* finish reading the slot before the ISR may reuse it */
     s_rx_tail = (tail + 1u) & (RX_QUEUE_SIZE - 1u);
     return true;
 }
 
 bool hal_can_transmit(const can_frame_t *frame)
 {
-    if (s_listen_only) {
+    /* A controller that did not start may still join the bus later on its own. Frames
+     * queued then would leave at a time nobody chose, so queue none. */
+    if (s_listen_only || !s_ready) {
         return false;
     }
 

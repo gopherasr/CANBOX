@@ -9,8 +9,9 @@ is your source of truth for the pinout, and it can only be studied before you er
 ## Flashing this box
 
 OpenOCD's `program` command fails on this chip (`Error setting register xpsr`), so use the raw method, which writes the flash registers directly.
+`tools/flash.py` does it all.
 
-**Build, in WSL:**
+**Build, in WSL,** or let `flash.py` do it:
 
 ```sh
 make BUILD=build firmware
@@ -24,9 +25,21 @@ make BUILD=build firmware
 | **In the car** | GND, SWCLK, SWDIO. **No 3.3V wire** | From the car, key on |
 
 **The chip must be awake.** With no CAN traffic the firmware sleeps after 60 seconds and stops answering. On the desk, replug the ST-Link's
-USB and flash within a minute. A failed flash because of this writes nothing.
+USB to wake it. `flash.py` keeps trying for two minutes (`--wait` changes this) and starts as soon as the chip answers. A try that cannot
+reach the chip writes nothing.
 
-**Flash, then check. Use forward slashes in OpenOCD paths:**
+**Flash:**
+
+```sh
+py tools/flash.py                                   # canbox.bin
+py tools/flash.py build/hiworld_op01/sniffer.bin    # any other image
+```
+
+It halts the chip, erases and programs it, writing the first 8 bytes last, then reads the flash back and compares every word with the
+file while the chip is still halted. Only if all of it matches does it restart the box. If not, it erases the first page, so the box
+cannot start a damaged image and stays off until a flash succeeds. `--verbose` shows OpenOCD's output.
+
+**By hand**, without `flash.py`. Use forward slashes in OpenOCD paths:
 
 ```sh
 py tools/make_raw_flash.py build/hiworld_op01/canbox.bin raw_flash_run.cfg
@@ -40,11 +53,13 @@ back and compare instead**. Replace `SIZE` with the size of the `.bin` file:
 openocd -f tools/openocd/interface.cfg -c init -c "catch {halt}" -c "dump_image readback.bin 0x08000000 SIZE" -c "mww 0xE000EDF0 0xA05F0000" -c "mww 0xE000ED0C 0x05FA0004" -c shutdown
 ```
 
-The two `mww` writes restart the box. Compare the hashes of `readback.bin` and the `.bin` file: they must match.
+The two `mww` writes restart the box. Compare the hashes of `readback.bin` and the `.bin` file: they must match. Done by hand, the box
+restarts before you have compared them.
 
 **Flashing in the car over the network.** A laptop in the car, reached over SSH, can do all of this, and it's how most of the car
-tests were done. Copy the `.bin` and `tools/make_raw_flash.py` over with `scp`, and run the same commands there. The live tools
-(`car_monitor.py`, `car_changes.py`, `car_wheel.py`) work the same way, because reading memory doesn't disturb the firmware.
+tests were done. Copy the `tools` folder and the `.bin` over with `scp`, and run `py tools/flash.py canbox.bin` there. Without the
+Makefile beside it, it flashes the file as it is. The live tools (`car_monitor.py`, `car_changes.py`, `car_wheel.py`) work the same way,
+because reading memory doesn't disturb the firmware.
 
 **Before the box goes back in the car,** remove the 3.3V wire.
 

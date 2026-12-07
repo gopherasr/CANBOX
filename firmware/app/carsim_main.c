@@ -6,6 +6,8 @@
  *
  * NEVER FOR USE IN A CAR. As a safeguard, it stops transmitting for good if it ever
  * receives a frame only a real car would send: frames it sends itself never come back.
+ * It also listens for QUIET_START_MS before sending anything, so in a car whose bus is
+ * awake it stops without having sent a single frame.
  */
 #include <stdbool.h>
 #include <stddef.h>
@@ -18,6 +20,7 @@
 #define CAPTURE_FRAMES 1024u
 #define SIM_REQUEST_VALID 0x80000000u
 #define IGNITION_BYTE_INDEX 1u
+#define QUIET_START_MS 3000u /* a car's bus carries about 100 frames a second */
 
 typedef struct {
     uint32_t id;
@@ -150,17 +153,20 @@ int main(void)
         .listen_only = false,
     };
     uint32_t last_can_try_ms;
+    uint32_t started_ms;
     bool can_up;
 
     hal_system_init();
     can_up = hal_can_init(&can_config);
     last_can_try_ms = hal_time_ms();
+    started_ms = last_can_try_ms;
     g_capture.magic = CAPTURE_MAGIC;
     hal_watchdog_start();
 
     for (;;) {
         can_frame_t frame;
         uint32_t now_ms = hal_time_ms();
+        bool quiet = now_ms - started_ms < QUIET_START_MS;
 
         if (!can_up && now_ms - last_can_try_ms >= 1000u) {
             can_up = hal_can_init(&can_config);
@@ -170,12 +176,13 @@ int main(void)
             record(&frame);
             if (only_a_car_sends(frame.id)) {
                 g_sim.stopped = 1u;
+                hal_can_abort_transmit(); /* and nothing already queued goes out either */
             }
-            if (g_sim.stopped == 0u) {
+            if (g_sim.stopped == 0u && !quiet) {
                 answer_display(&frame);
             }
         }
-        if (g_sim.stopped == 0u) {
+        if (g_sim.stopped == 0u && !quiet) {
             send_wheel_request();
             send_scheduled(now_ms);
         }

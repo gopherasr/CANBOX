@@ -2,6 +2,7 @@
 """Tests for the Python tools: py tools/test_tools.py"""
 import io
 import os
+import struct
 import sys
 import tempfile
 import unittest
@@ -13,6 +14,7 @@ import can_diff
 import car_monitor
 import car_sim
 import decode_probe
+import flash
 import make_raw_flash
 
 
@@ -273,8 +275,116 @@ class RawFlash(unittest.TestCase):
         with self.assertRaises(ValueError):
             make_raw_flash.generate(b"\x00" * (256 * 1024 + 1), "fw.bin")
 
+    def test_reset_vector_is_written_last(self):
+        image = bytes(range(1, 256)) * 20  # no FFFF halfwords, spans three pages
+        lines = make_raw_flash.generate(image, "fw.bin").splitlines()
+        writes = [line for line in lines if line.startswith("mwh")]
+        self.assertEqual(len(writes), (len(image) + 1) // 2)
+        self.assertEqual([w.split()[1] for w in writes[-4:]],
+                         ["0x08000000", "0x08000002", "0x08000004", "0x08000006"])
+        self.assertEqual(writes[0].split()[1], "0x08000008")
+
+    def test_resets_the_chip_after_verifying(self):
+        script = make_raw_flash.generate(b"\x00\x00", "fw.bin")
+        reset = script.index("catch {mww 0xE000ED0C 0x05FA0004}")
+        run = script.index("catch {mww 0xE000EDF0 0xA05F0000}")
+        self.assertLess(script.index("verify_image"), reset)
+        self.assertLess(reset, run)  # reset while halted, and only then let it run
+        self.assertLess(run, script.index("Done."))
+        self.assertLess(script.index("Done."), script.index("shutdown"))
+
     def test_windows_path_is_safe_for_tcl(self):
         self.assertIn('verify_image "C:/x/fw.bin"', make_raw_flash.generate(b"\x00\x00", "C:\\x\\fw.bin"))
+
+
+class Flash(unittest.TestCase):
+    # A stack in RAM and a Thumb reset vector inside the image, like the real firmware.
+    IMAGE = struct.pack("<II", 0x2000C000, 0x08000101) + bytes(range(8, 256)) * 2
+
+    def test_accepts_firmware_and_refuses_anything_else(self):
+        flash.check_image(self.IMAGE)
+        body = bytes(300)
+        for bad in (b"", b"\x00" * 64, b"\xFF" * 64,
+                    struct.pack("<II", 0x08000000, 0x08000101) + body,   # stack not in RAM
+                    struct.pack("<II", 0x2000C002, 0x08000101) + body,   # stack not aligned
+                    struct.pack("<II", 0x2000C000, 0x08000100) + body,   # reset vector without the Thumb bit
+                    struct.pack("<II", 0x2000C000, 0x08004001) + body):  # reset vector past the end
+            with self.subTest(start=bad[:8].hex()), self.assertRaises(flash.FlashError):
+                flash.check_image(bad)
+
+    def test_checks_the_flash_before_restarting(self):
+        script = flash.generate(self.IMAGE, "readback.bin")
+        last_write = script.rindex("mwh ")
+        check = script.index("read_memory 0x08000000 32")
+        branch = script.index("if {$mismatches == 0}")
+        reset = script.index("mww 0xE000ED0C 0x05FA0004")
+        run = script.index("mww 0xE000EDF0 0xA05F0000")
+        failed = script.index("} else {", branch)
+        self.assertLess(script.index("catch {halt}"), script.index("@@ connected"))
+        self.assertLess(script.index("@@ connected"), script.index("mww 0x40022004"))  # before any write
+        self.assertLess(last_write, check)
+        self.assertLess(check, branch)
+        self.assertLess(branch, reset)
+        self.assertLess(reset, run)
+        self.assertLess(run, failed)
+
+    def test_a_failed_check_erases_the_first_page_and_never_restarts(self):
+        script = flash.generate(self.IMAGE, "readback.bin")
+        failed = script[script.index("} else {", script.index("if {$mismatches == 0}")):]
+        self.assertIn("mww 0x40022014 0x08000000", failed)
+        self.assertNotIn("0xE000ED0C", failed)
+        self.assertNotIn("0xE000EDF0 0xA05F", failed)
+
+    def test_compares_against_every_word_of_the_image(self):
+        image = self.IMAGE + b"\xAB"  # not a whole number of words
+        script = flash.generate(image, "readback.bin")
+        listed = script.split("set expected {", 1)[1].split("}", 1)[0]
+        padded = image + b"\xFF\xFF\xFF"
+        self.assertEqual([int(word, 16) for word in listed.split()],
+                         list(struct.unpack(f"<{len(padded) // 4}I", padded)))
+        self.assertIn(f"read_memory 0x08000000 32 {len(padded) // 4}", script)
+
+    def test_readback_path_is_safe_for_tcl(self):
+        path = os.path.join(tempfile.gettempdir(), "a b", "readback.bin")
+        expected = os.path.abspath(path).replace("\\", "/")
+        self.assertIn("dump_image {" + expected + "} 0x08000000", flash.generate(self.IMAGE, path))
+
+    def test_reads_the_results_from_openocd_output(self):
+        lines = ["Info : STLINK V2J38S7 (API v2)", "@@ connected", "Erasing...", "@@ flash_sr 0x20",
+                 "@@ mismatches 0", "@@ dhcsr 0x1000000"]
+        self.assertEqual(flash.parse_marks(lines),
+                         {"connected": "", "flash_sr": "0x20", "mismatches": "0", "dhcsr": "0x1000000"})
+
+    def test_reports_each_outcome(self):
+        image = self.IMAGE
+        cases = [
+            ({}, image, False, "nothing was written"),
+            ({"connected": ""}, None, False, "stopped partway"),
+            ({"connected": "", "mismatches": "3", "disarmed": ""}, None, False, "first page was erased"),
+            ({"connected": "", "mismatches": "-1"}, None, False, "Do not use the box"),
+            ({"connected": "", "mismatches": "0", "dhcsr": "0x1000000"}, image, True, "running the new firmware"),
+            ({"connected": "", "mismatches": "0", "dhcsr": "0x30003"}, image, True, "still halted"),
+            ({"connected": "", "mismatches": "0", "dhcsr": "unreadable"}, None, True, "power-cycle"),
+            ({"connected": "", "mismatches": "0", "dhcsr": "0x80000"}, image, False, "locked up"),
+            ({"connected": "", "mismatches": "0", "dhcsr": "0x0"}, image[:-1] + b"\x00", False, "read-back copy"),
+        ]
+        for marks, readback, success, words in cases:
+            with self.subTest(marks=marks):
+                ok, report = flash.judge(marks, image, readback)
+                self.assertEqual(ok, success)
+                self.assertIn(words, " ".join(report))
+
+    def test_builds_only_images_that_make_builds(self):
+        root = os.path.abspath(os.path.join("some", "repo"))
+        canbox = os.path.join(root, "build", "hiworld_op01", "canbox.bin")
+        self.assertEqual(flash.build_command(canbox, root, windows=False),
+                         ["make", "BOARD=hiworld_op01", "build/hiworld_op01/canbox.bin"])
+        on_windows = flash.build_command(canbox, root, windows=True)
+        self.assertEqual(on_windows[:3], ["wsl", "--cd", root])
+        self.assertEqual(on_windows[-1], "make BOARD=hiworld_op01 build/hiworld_op01/canbox.bin")
+        for other in (os.path.join(root, "stock_flash.bin"), os.path.join(root, "build", "hiworld_op01", "x.bin"),
+                      os.path.join(root, "elsewhere", "hiworld_op01", "canbox.bin")):
+            self.assertIsNone(flash.build_command(other, root, windows=False))
 
 
 class CanDiff(unittest.TestCase):

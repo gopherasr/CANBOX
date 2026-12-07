@@ -14,6 +14,7 @@ static struct {
     hal_can_stats_t can_stats;
     hal_can_config_t can_config;
     bool can_init_result;
+    bool can_up; /* the last hal_can_init succeeded */
     uint32_t can_init_calls;
     can_frame_t can_tx_log[CAN_QUEUE_SIZE];
     size_t can_tx_count;
@@ -92,7 +93,8 @@ bool hal_can_init(const hal_can_config_t *config)
 {
     h.can_init_calls++;
     h.can_config = *config;
-    return h.can_init_result;
+    h.can_up = h.can_init_result;
+    return h.can_up;
 }
 
 bool hal_can_receive(can_frame_t *frame)
@@ -109,7 +111,7 @@ bool hal_can_receive(can_frame_t *frame)
 
 bool hal_can_transmit(const can_frame_t *frame)
 {
-    if (h.can_config.listen_only || h.can_tx_blocked || h.can_tx_count == CAN_QUEUE_SIZE) {
+    if (h.can_config.listen_only || !h.can_up || h.can_tx_blocked || h.can_tx_count == CAN_QUEUE_SIZE) {
         return false;
     }
     h.can_tx_log[h.can_tx_count++] = *frame;

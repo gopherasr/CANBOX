@@ -69,8 +69,8 @@ bool hal_can_init(const hal_can_config_t *config);
 /* Pop one received frame. Returns false if none is waiting. */
 bool hal_can_receive(can_frame_t *frame);
 
-/* Queue one frame. Returns false if there is no free mailbox or the controller
- * is in listen-only mode. */
+/* Queue one frame. Returns false if there is no free mailbox, the controller
+ * is in listen-only mode, or the last hal_can_init() did not succeed. */
 bool hal_can_transmit(const can_frame_t *frame);
 
 /* Cancel anything queued but not yet sent. */

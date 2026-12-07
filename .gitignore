@@ -16,3 +16,6 @@ b.txt
 
 # Personal photos of the car, the head unit and the box
 img/
+
+# OpenOCD itself, for tools/flash.py: download it, see the README
+tools/openocd/xpack/
